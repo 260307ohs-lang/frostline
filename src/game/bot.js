@@ -18,7 +18,7 @@ export class Brain {
   onHurt(src) { this.onShotAt(src); if (src && src.alive) this._m(src).aw = Math.max(this._m(src).aw, 0.8); }
   _m(e) { let m = this.mem.get(e.id); if (!m) { m = { e, aw: 0, vis: false, t: -99, x: 0, y: 0, z: 0, seen: -99 }; this.mem.set(e.id, m); } return m; }
   sense(dt) {
-    const s = this.s, W = G.world, now = G.time; s.eye(E); const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), half = Math.cos((this.sk.fov / 2) * DEG), far = Math.min(G.map.sight || 110, 130); this.blindNow = s.blind > 0.6;
+    const s = this.s, W = G.world, now = G.time; s.eye(E); const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), half = Math.cos((this.sk.fov / 2) * DEG), far = Math.min(G.map.sight || 110, 130) * (1 - 0.42 * (G.storm || 0)); this.blindNow = s.blind > 0.6;
     for (const e of G.soldiers) {
       if (e.team === s.team || e === s) continue; const m = this._m(e); if (!e.alive) { m.vis = false; m.aw = 0; m.t = -99; continue; }
       const dx = e.pos.x - s.pos.x, dz = e.pos.z - s.pos.z, d = hypot2(dx, dz); let vis = false;
@@ -36,7 +36,7 @@ export class Brain {
     }
   }
   pick() {
-    let b = null, bs = -1e9; const s = this.s; for (const m of this.mem.values()) { if (!m.vis || !m.e.alive) continue; let v = -m.d + (m.e === (this.tgt && this.tgt.e) ? 12 : 0) + (100 - m.e.hp) * 0.12 + (G.time - m.e.lastShot < 1 ? 5 : 0); if (s.killer === m.e) v += 3; if (v > bs) { bs = v; b = m; } }
+    let b = null, bs = -1e9; const s = this.s; for (const m of this.mem.values()) { if (!m.vis || !m.e.alive) continue; let v = -m.d + (m.e === (this.tgt && this.tgt.e) ? 12 : 0) + (1 - m.e.hp / m.e.maxHp) * 12 + (G.time - m.e.lastShot < 1 ? 5 : 0); if (s.killer === m.e) v += 3; if (v > bs) { bs = v; b = m; } }
     if (b && b !== this.tgt) { const fresh = !this.tgt || G.time - this.tgt.seen > 1.5; this.seenT = G.time + (fresh ? this.sk.react * this.rng.range(0.8, 1.3) : this.sk.react * 0.45); const a = this.rng.next() * 6.283, k = this.sk.err * (1.6 + b.d / 60) * DEG; this.ex = Math.cos(a) * k * 1.6; this.ey = Math.sin(a) * k; this.headAim = this.rng.chance(this.sk.head); this.tgt = b; }
     if (!b && this.tgt && (G.time - this.tgt.seen > 4.5 || !this.tgt.e.alive)) this.tgt = null;
   }

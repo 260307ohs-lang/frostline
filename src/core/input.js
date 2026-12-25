@@ -24,6 +24,7 @@ export class Input {
     this.dx = 0; this.dy = 0; this.wheel = 0;
     this.locked = false; this.wantLock = false; this.enabled = true;
     this.virt = { on: false, keys: new Set(), dx: 0, dy: 0 };
+    this.touch = null; // 휴대폰 모드의 조이스틱·조준 상태
     this.capture = null; this.onLockChange = null; this.lastLockReq = 0;
   }
   attach(el) {
@@ -39,12 +40,12 @@ export class Input {
     addEventListener('mousedown', (e) => {
       const c = 'Mouse' + e.button;
       if (this.capture) { e.preventDefault(); const f = this.capture; this.capture = null; f(c); return; }
-      if (!this.locked) return;
+      if (!this.locked || this.touch) return;
       e.preventDefault(); this.keys.add(c); this.edge.add(c);
     });
     addEventListener('mouseup', (e) => { const c = 'Mouse' + e.button; this.keys.delete(c); this.up.add(c); });
     addEventListener('mousemove', (e) => {
-      if (!this.locked) return;
+      if (!this.locked || this.touch) return;
       // 일부 브라우저에서 포인터락 중 튀는 값이 들어오는 문제 방지
       if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
       this.dx += e.movementX; this.dy += e.movementY;

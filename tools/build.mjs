@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
 import { ROOT, DEPS, load } from './deps.mjs';
 const t0 = Date.now(), esbuild = await load('esbuild'), dev = process.argv.includes('--dev'); const walk = (d) => readdirSync(d).flatMap((f) => { const p = path.join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
-const r = await esbuild.build({ entryPoints: [path.join(ROOT, 'src/main.js')], bundle: true, minify: !dev, format: 'iife', target: 'chrome110', write: false, nodePaths: [DEPS], legalComments: 'none', charset: 'utf8', logLevel: 'error', keepNames: false, loader: { '.jpg': 'dataurl' } });
+const r = await esbuild.build({ entryPoints: [path.join(ROOT, 'src/main.js')], bundle: true, minify: !dev, format: 'iife', target: ['chrome110', 'safari16', 'firefox115'], write: false, nodePaths: [DEPS], legalComments: 'none', charset: 'utf8', logLevel: 'error', keepNames: false, loader: { '.jpg': 'dataurl' } });
 const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script'); let css = readFileSync(path.join(ROOT, 'src/ui/style.css'), 'utf8'); const html = readFileSync(path.join(ROOT, 'src/index.html'), 'utf8');
 // 글꼴: 실제로 쓰는 글자만 남긴다
 const text = [...new Set(walk(path.join(ROOT, 'src')).filter((f) => !f.endsWith('.jpg')).map((f) => readFileSync(f, 'utf8')).join(''))].filter((c) => c.charCodeAt(0) > 31).sort().join(''), ko = [...text].filter((c) => c >= '가' && c <= '힣').join(''); const cache = path.join(ROOT, 'tools/fontcache'); mkdirSync(cache, { recursive: true });

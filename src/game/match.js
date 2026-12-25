@@ -13,15 +13,15 @@ const NAMES = ['북풍', '눈보라', '설표', '흰여우', '고드름', '백�
 export class Match {
   constructor(o) {
     this.o = o; this.rng = new Rng(o.seed + '/match'); this.score = [0, 0]; this.over = false; this.winner = -1; this.uid = 0; this.state = 'live'; this.feed = []; this.first = false; this.spotBy = new Map(); this.drops = [];
-    G.match = this; G.time = 0; G.soldiers = []; G.player = null; G.stuckMax = 0; G.stuckLog = []; this.combat = new Combat(this);
+    G.match = this; G.time = 0; G.soldiers = []; G.player = null; G.stuckMax = 0; G.stuckLog = []; G.storm = 0; this.combat = new Combat(this);
     const Mode = MODES[o.mode] || MODES.tdm; this.Mode = Mode; this.limit = o.limit || Mode.limit; this.left = o.time || Mode.time; this.mode = G.mode = new Mode(this);
     const names = this.rng.shuffle(NAMES.slice()), pn = o.perTeam || 8, sk = SKILL[o.difficulty] || SKILL.normal; let id = 0;
-    for (let t = 0; t < 2; t++) for (let i = 0, per = o.range ? (t ? 6 : 1) : pn; i < per; i++) {
+    for (let t = 0; t < 2; t++) for (let i = 0, per = Mode.size ? Mode.size[t] : o.range ? (t ? 6 : 1) : pn; i < per; i++) {
       const pl = t === 0 && i === 0 && o.player !== false, r = this.rng.fork('s' + id), s = new Soldier(id, pl ? o.playerName || '플레이어' : names[id % names.length], t, r); s.isPlayer = pl; s.idx = i; s.squad = (i / 4) | 0;
       if (pl) { G.player = s; s.isBot = false; } else { s.isBot = true; s.rank = r.int(1, 45); s.brain = new Brain(s, sk, r.fork('brain')); s.loadout = this.botLoadout(s, r, i); s.cls = s.loadout.cls; }
       G.soldiers.push(s); id++;
     }
-    this.mode.start(); if (this.mode.setup) this.mode.setup(); this.queue = G.soldiers.filter((s) => !s.isPlayer).map((s) => ({ s, t: 0.02 * s.idx }));
+    this.mode.start(); if (this.mode.setup) this.mode.setup(); this.queue = G.soldiers.filter((s) => !s.isPlayer && !(this.mode.bench && this.mode.bench(s))).map((s) => ({ s, t: 0.02 * s.idx }));
   }
   botLoadout(s, r, i) {
     const cls = ['assault', 'scout', 'assault', 'support', 'recon', 'assault', 'scout', 'support'][i % 8], prim = r.pick(CLASSES[cls].prim), W = WEAPONS[prim], att = {}; for (const sl of ATT_SLOTS) if (r.chance(0.5)) { const c = Object.keys(ATTACH[sl]).filter((a) => attAllowed(W, sl, a) && a !== 'ext' && !(sl === 'optic' && W.sight && a !== 'acog')); att[sl] = r.pick(c); }
@@ -52,8 +52,9 @@ export class Match {
     for (const [k, b] of cand) { if (k < 0) continue; const x = N.px(k), y = N.Y[k], z = N.pz(k); let md = 1e9, see = 0; for (const e of en) { const d = hypot2(e.pos.x - x, e.pos.z - z); if (d < md) md = d; if (d < 60 && !G.world.blocked(e.pos.x, e.pos.y + 1.5, e.pos.z, x, y + 1.3, z, MASK.SIGHT)) see++; } let v = b + Math.min(45, md) - see * 26 + r.next() * 6; if (md < 14) v -= 50; for (const f of fr) if (hypot2(f.pos.x - x, f.pos.z - z) < 1.2) v -= 15; if (v > bs) { bs = v; best = k; } }
     if (best < 0) best = N.random(r); const p = N.pos(best); let yaw = Math.atan2(p.x, p.z); if (en.length) { let nx = 0, nz = 0; for (const e of en) { nx += e.pos.x; nz += e.pos.z; } nx /= en.length; nz /= en.length; yaw = Math.atan2(-(nx - p.x), -(nz - p.z)); } p.yaw = wrapPi(yaw); return p;
   }
-  spawnBot(s) { s.equip(this.mode.gear ? this.mode.gear(s) : s.loadout); const p = this.mode.spot ? this.mode.spot(s) : this.spawnSpot(s); s.spawn(p.x, p.y + 0.02, p.z, p.yaw); s.brain.onSpawn(); }
-  spawnPlayer(lo, opt) { const s = G.player; s.equip(this.mode.gear ? this.mode.gear(s) : lo); s.cls = lo.cls || 'assault'; const p = this.mode.spot ? this.mode.spot(s) : this.spawnSpot(s, opt); s.spawn(p.x, p.y + 0.02, p.z, p.yaw); if (s.brain) s.brain.onSpawn(); return s; }
+  place(s, opt) { const p = (this.mode.spot && this.mode.spot(s)) || this.spawnSpot(s, opt); if (this.mode.onSpawn) this.mode.onSpawn(s); s.spawn(p.x, p.y + 0.02, p.z, p.yaw); if (s.brain) s.brain.onSpawn(); if (this.mode.spawned) this.mode.spawned(s); }
+  spawnBot(s) { s.equip(this.mode.gear ? this.mode.gear(s) : s.loadout); this.place(s); }
+  spawnPlayer(lo, opt) { const s = G.player; this.lo = lo; s.equip(this.mode.gear ? this.mode.gear(s) : lo); s.cls = lo.cls || 'assault'; this.place(s, opt); return s; }
   // ── 피해 / 처치 ──
   damage(v, amt, src, info) {
     if (!v.alive || this.over || amt <= 0 || (G.test && G.test.god && v.isPlayer)) return; if (G.time - v.spawnT < 1.2 && src && G.time - v.lastShot > 5) amt *= 0.25;
@@ -67,7 +68,7 @@ export class Match {
     }
     for (const [id, dm] of v.dmgFrom) { const a = G.soldiers[id]; if (a && a !== k && a.team !== v.team && dm >= 20) { a.a++; this.award(a, Math.round(clamp(dm, 20, 90)), '처치 도움', 'assist'); } }
     if (v.spotted > G.time) { const sp = this.spotBy.get(v.id); if (sp && sp !== k && sp.team !== v.team) this.award(sp, 25, '표시 도움', 'assist'); } v.spotted = 0;
-    this.drops.push({ x: v.pos.x, y: v.pos.y, z: v.pos.z, t: G.time + 25 }); if (this.drops.length > 24) this.drops.shift(); this.mode.onKill(v, k, info); ev.emit('kill', v, k, info); if (!v.isPlayer) this.queue.push({ s: v, t: this.mode.spot ? 1.6 : this.rng.range(3, 5.5) });
+    this.drops.push({ x: v.pos.x, y: v.pos.y, z: v.pos.z, t: G.time + 25 }); if (this.drops.length > 24) this.drops.shift(); this.mode.onKill(v, k, info); ev.emit('kill', v, k, info); if (!v.isPlayer) { const t = this.mode.respawn ? this.mode.respawn(v) : this.mode.spot ? 1.6 : this.rng.range(3, 5.5); if (t >= 0) this.queue.push({ s: v, t }); }
   }
   award(s, n, label, kind) { s.score += n; ev.emit('award', s, n, label, kind); }
   meleeHit(s) {

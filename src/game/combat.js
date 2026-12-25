@@ -26,7 +26,7 @@ export class Combat {
         }
       }
       if (tgt) {
-        const d = b.dist + best, S = b.S; let dmg = this.dmgAt(S, d) * (part === 0 ? S.head : part === 2 ? S.limb : 1); if (b.wall) dmg *= clamp01(0.35 + (b.pen / S.pen) * 0.65);
+        const d = b.dist + best, S = b.S; let dmg = this.dmgAt(S, d) * (part === 0 ? S.head : part === 2 ? S.limb : 1) * b.s.mod.dmg; if (b.wall) dmg *= clamp01(0.35 + (b.pen / S.pen) * 0.65);
         const hx = b.x + dx * best, hy = b.y + dy * best, hz = b.z + dz * best; b.s.stHits = (b.s.stHits || 0) + 1; ev.emit('hitBody', b.s, tgt, { x: hx, y: hy, z: hz, dx, dy, dz, part, dmg });
         this.m.damage(tgt, dmg, b.s, { part, wep: b.W.id, dist: d, dx, dy, dz, wall: b.wall }); return false;
       }

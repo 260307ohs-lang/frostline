@@ -1,6 +1,9 @@
 // 게임 모드. 각 모드는 규칙(step), 봇 목표(goal), HUD 정보만 책임진다.
 import { G, ev } from '../core/g.js';
-import { hypot2, clamp } from '../core/math.js';
+import { hypot2, clamp, lerp } from '../core/math.js';
+import { MASK } from '../engine/physics.js';
+import { SKILL } from './bot.js';
+import { CLASSES, SECONDARY } from './weapons.js';
 const poiGoal = (s, b) => {
   // 전선(양 팀 무게중심 사이) 근처의 거점을 고른다
   const r = b.rng, M = G.map, P = M.pois; let c = [0, 0, 0], e = [0, 0, 0]; for (const q of G.soldiers) if (q.alive) { const t = q.team === s.team ? c : e; t[0] += q.pos.x; t[1] += q.pos.z; t[2]++; }
@@ -72,6 +75,74 @@ export class Range extends Base {
   move(T, dt) { const c = T.s.cmd; T.t += dt; c.mz = 0; c.fire = false; c.mx = T.mv ? Math.sign(Math.sin(T.t * 0.9)) * 0.8 : 0; }
   step() { const p = G.player; for (const w of p.weps) w.res = w.s.res; p.nades = p.nadeDef.count; this.m.left = 1e9; }
 }
-export const MODES = { tdm: TDM, dom: Domination, koth: KOTH, kc: KillConfirmed, gg: GunGame };
+// ── 혹한 생존: 다섯 명이 한 분대로 열 번의 습격을 버티는 협동 모드 ──
+// 습격마다 [이름, 병력 구성]. g 일반병, r 돌격조, s 저격수, h 중장갑, b 대장
+export const WAVES = [['선발대', { g: 8 }], ['돌격조', { g: 4, r: 6 }], ['중장갑', { g: 8, h: 2 }], ['저격조', { g: 7, s: 4, r: 2 }], ['한파 대장', { b: 1, g: 8, h: 1 }], ['눈보라 기습', { r: 13, g: 3 }], ['합동 공격', { g: 9, h: 3, s: 4 }], ['철갑 부대', { h: 7, g: 8 }], ['총공세', { g: 10, r: 8, h: 4, s: 2 }], ['화이트아웃', { b: 1, h: 4, g: 10, r: 8 }]];
+const KIND = { g: { hp: 100, mv: 1, dmg: 0.85 }, r: { hp: 85, mv: 1.12, dmg: 0.8, name: '돌격병' }, s: { hp: 80, mv: 1, dmg: 0.62, name: '저격수' }, h: { hp: 260, mv: 0.8, dmg: 0.8, name: '중장갑병', v: 4 }, b: { hp: 1100, mv: 0.76, dmg: 0.85, name: '한파 대장', v: 5 } };
+export const PERKS = {
+  vest: { name: '방한 조끼', d: '최대 체력 +25', max: 3 }, hands: { name: '핫팩', d: '재장전 25% 빠르게', max: 2 }, boots: { name: '아이젠', d: '이동 속도 +7%', max: 2 }, ap: { name: '철갑탄 보급', d: '총알 피해 +12%', max: 3 },
+  cocoa: { name: '따뜻한 코코아', d: '체력이 더 빨리, 더 많이 회복', max: 2 }, nade: { name: '수류탄 상자', d: '투척 무기 +2개', max: 2 }, flare: { name: '구조 신호탄', d: '재투입 기회 +1', max: 9 }, morale: { name: '사기 충천', d: '적을 쓰러뜨리면 체력 +18', max: 2 },
+};
+export class Survival extends Base {
+  static id = 'surv'; static title = '혹한 생존'; static desc = '다섯 명이 한 분대. 갈수록 거세지는 눈보라 속에서 열 번의 습격을 버텨라.'; static limit = 10; static time = 3600; static size = [5, 14]; static coop = true;
+  start() { this.wave = 0; this.phase = 'rest'; this.t = 12; this.lives = 2; this.pIn = false; this.perks = {}; this.offer = null; this.pool = []; this.boss = null; this.spT = 0; this.wipe = 0; this.waveT = 0; this.r = this.m.rng.fork('surv'); this.sk = SKILL[this.m.o.difficulty] || SKILL.normal; this.downT = new Map(); this.moveT = 0; }
+  get total() { return WAVES.length; }
+  get title() { return this.wave ? WAVES[this.wave - 1][0] : '준비'; }
+  bench(s) { return s.team === 1; }
+  foes() { return G.soldiers.filter((s) => s.team === 1 && s.alive); }
+  friends() { return G.soldiers.filter((s) => s.team === 0 && s.alive); }
+  left() { return this.pool.length + this.foes().length; }
+  // 플레이어가 지금 다시 나갈 수 있는가. 쉬는 시간에는 언제나, 교전 중에는 재투입 기회가 있을 때만
+  canSpawn() { return !this.pIn || this.phase === 'rest' || this.lives > 0; }
+  // 쓰러진 아군은 20초 뒤 돌아온다. 분대가 전멸하면 끝
+  respawn(v) { return v.team === 0 ? 20 : -1; }
+  // ── 병력 ──
+  gear(s) {
+    if (s.team === 0) return s.isPlayer ? this.m.lo : s.loadout; const r = this.r, k = s.kind || 'g'; if (k === 'g') { s.loadout = this.m.botLoadout(s, r, r.pick([0, 0, 1, 1, 3])); s.loadout.grenade = r.pick(['frag', 'smoke', 'snowball', 'snowball']); return s.loadout; }
+    const cls = k === 'r' ? 'scout' : k === 's' ? 'recon' : 'support', prim = k === 'r' ? r.pick([...CLASSES.scout.prim, 'r870']) : k === 's' ? r.pick(['mosin', 'sks']) : k === 'b' ? 'm60' : r.pick(['rpk', 'm60', 'r870']);
+    return (s.loadout = { cls, primary: prim, secondary: r.pick(SECONDARY), melee: k === 'r' ? 'iceaxe' : 'knife', grenade: k === 'b' ? 'frag' : 'smoke', att: {}, camo: { [prim]: k === 'b' ? 'ember' : 'none' } });
+  }
+  onSpawn(s) {
+    if (s.team === 0) { this.buff(s); return; } const K = KIND[s.kind || 'g'], n = this.wave, big = s.kind === 'b' && n === this.total, d = { easy: 0.8, normal: 1, hard: 1.15, elite: 1.3 }[this.m.o.difficulty] || 1;
+    s.maxHp = Math.round(K.hp * (s.kind === 'h' || s.kind === 'b' ? d : 1) * (big ? 1.6 : 1)); s.mod = { mv: K.mv, rl: 1, dmg: K.dmg * lerp(0.55, 1, (n - 1) / 9), rg: s.kind === 'b' ? 0 : 1, rd: 6 }; s.vnt = K.v === undefined ? s.id % 4 : K.v; s.name0 = s.name0 || s.name; s.name = big ? '백야의 거인' : K.name || s.name0;
+    const k = lerp(2.1, 1.05, (n - 1) / 9); for (const q of ['react', 'err']) s.brain.sk[q] = this.sk[q] * k * this.r.range(0.88, 1.16); s.brain.aggr = s.kind === 's' ? 0.2 : s.kind === 'g' ? this.r.range(0.4, 0.9) : 1; if (s.kind === 'b') this.boss = s;
+  }
+  buff(s) { // 고른 보급을 능력치로. 아군 봇은 사람보다 조금 튼튼하다
+    if (s.brain && !s.isPlayer) for (const q of ['react', 'err', 'track']) s.brain.sk[q] = SKILL.hard[q];
+    const p = this.perks, n = (k) => p[k] || 0, old = s.maxHp; s.maxHp = (s.isPlayer ? 100 : 130) + n('vest') * 25; if (s.alive) s.hp += s.maxHp - old; s.mod = { mv: 1 + n('boots') * 0.07, rl: 1 + n('hands') * 0.25, dmg: 1 + n('ap') * 0.12, rg: 1 + n('cocoa') * 0.6, rd: 5 - n('cocoa') * 1.4 };
+  }
+  spawned(s) { if (s.team === 0) s.nades += (this.perks.nade || 0) * 2; if (s.isPlayer) { if (this.pIn && this.phase === 'fight') this.lives--; this.pIn = true; } }
+  spot(s) {
+    if (s.team === 0) return null; const N = G.nav, r = this.r, F = this.friends(); let best = -1, bs = -1e9; for (let i = 0; i < 16; i++) { const k = N.random(r); if (k < 0) continue; const x = N.px(k), y = N.Y[k], z = N.pz(k); let md = 1e9, see = 0; for (const f of F) { const d = hypot2(f.pos.x - x, f.pos.z - z); if (d < md) md = d; if (d < 90 && !G.world.blocked(f.pos.x, f.pos.y + 1.5, f.pos.z, x, y + 1.3, z, MASK.SIGHT)) see++; } const v = -Math.abs(Math.min(md, 200) - 46) - see * 30 - (md < 26 ? 80 : 0) + r.next() * 8; if (v > bs) { bs = v; best = k; } }
+    const p = N.pos(best < 0 ? N.random(r) : best), t = F.length ? r.pick(F).pos : { x: 0, z: 0 }; p.yaw = Math.atan2(-(t.x - p.x), -(t.z - p.z)); return p;
+  }
+  onKill(v, k) { if (v.team === 1) this.downT.set(v.id, G.time); if (v === this.boss) { this.boss = null; if (k) this.m.award(k, 250, '대장 격파', 'streak'); } if (k && k.team === 0 && this.perks.morale) k.hp = Math.min(k.maxHp, k.hp + 18 * this.perks.morale); }
+  // ── 진행 ──
+  begin() {
+    this.wave++; this.phase = 'fight'; this.waveT = 0; this.spT = 0; this.moveT = 0; if (this.offer) this.pick(this.r.int(0, this.offer.length - 1)); const L = []; for (const [k, n] of Object.entries(WAVES[this.wave - 1][1])) for (let i = 0; i < n; i++) L.push(k); this.pool = this.r.shuffle(L).sort((a, b) => (b === 'b') - (a === 'b')); this.count = L.length; this.cap = Math.min(13, 4 + Math.floor(this.wave * 0.85)); for (const s of this.friends()) if (s.brain) s.brain.nextGoal = 0; ev.emit('wave', this, 'start');
+  }
+  clear() {
+    this.phase = 'rest'; this.t = 18; this.wipe = 0; const n = this.wave; for (const s of this.friends()) { s.hp = s.maxHp; for (const w of s.weps) { w.res = w.s.res; } s.nades = Math.max(s.nades, s.nadeDef.count + (this.perks.nade || 0) * 2); this.m.award(s, 100 + n * 25, `${n}번째 습격 격퇴`, 'wave'); } if (n < this.total) { this.lives = Math.min(4, this.lives + 1); this.offer = this.r.shuffle(Object.keys(PERKS).filter((k) => (this.perks[k] || 0) < PERKS[k].max)).slice(0, 3); for (const q of this.m.queue) if (q.s.team === 0) q.t = Math.min(q.t, 0.6 + q.s.idx * 0.2); } ev.emit('wave', this, 'clear'); this.m.add(0, 1);
+  }
+  pick(i) { const k = this.offer && this.offer[i]; if (!k) return false; this.offer = null; this.perks[k] = (this.perks[k] || 0) + 1; if (k === 'flare') this.lives++; for (const s of G.soldiers) if (s.team === 0) { this.buff(s); if (k === 'nade' && s.alive) s.nades += 2; } ev.emit('perk', PERKS[k], this.perks[k]); return true; }
+  step(dt) {
+    this.m.left = 3600; const goal = this.phase === 'fight' ? this.wave / this.total : (this.wave / this.total) * 0.45; G.storm += (goal - G.storm) * Math.min(1, dt * 0.35); const P = G.player;
+    if (this.phase === 'rest') { this.t -= dt; if (this.offer && P && P.brain && this.t < 13) this.pick(this.r.int(0, this.offer.length - 1)); if (this.t <= 0) this.begin(); return; }
+    this.waveT += dt; this.spT -= dt; const F = this.foes(); if (this.pool.length && F.length < this.cap && this.spT <= 0) { const s = G.soldiers.find((q) => q.team === 1 && !q.alive && G.time - (this.downT.has(q.id) ? this.downT.get(q.id) : -9) > 1.5); if (s) { s.kind = this.pool.shift(); this.m.spawnBot(s); if (s.kind === 'b') ev.emit('wave', this, 'boss'); this.spT = F.length < 3 ? 0.4 : lerp(2.4, 1.1, this.wave / 10); } }
+    else if (!this.pool.length && !F.length) { this.clear(); return; }
+    // 마지막 몇 명이 멀리서 헤매면 가까이로 옮긴다
+    if (!this.pool.length && F.length <= 3 && this.waveT > 70 && G.time > this.moveT) { this.moveT = G.time + 25; for (const s of F) if (G.time - s.lastShot > 12 && G.time - s.lastHurt > 12) { const p = this.spot(s); s.pos.x = p.x; s.pos.y = p.y + 0.02; s.pos.z = p.z; s.vel.x = s.vel.y = s.vel.z = 0; s.brain.onSpawn(); } }
+    if (!this.friends().length) { this.wipe += dt; if (!this.canSpawn() || this.wipe > 20) this.m.end(1); } else this.wipe = 0;
+  }
+  goal(s, b) {
+    const r = b.rng, near = (L) => { let q = null, bd = 1e9; for (const e of L) { const d = hypot2(e.pos.x - s.pos.x, e.pos.z - s.pos.z) * r.range(0.8, 1.3); if (d < bd) { bd = d; q = e; } } return q; }, around = (p, rad, o) => { const q = G.nav.pos(G.nav.randomNear(r, p.x, p.y, p.z, rad, 6)); return Object.assign(q, o); };
+    if (s.team === 1) { const t = near(this.friends()); if (!t || (s.kind === 's' && r.chance(0.6))) return poiGoal(s, b); return around(t.pos, s.kind === 's' ? 24 : 5, { hold: 0.5, wait: r.range(5, 8), push: s.kind !== 's' }); }
+    const F = this.foes(), P = G.player; if (this.phase === 'fight' && F.length && (this.left() <= 3 || r.chance(s.isPlayer ? 0.4 : 0.2))) return around(near(F).pos, 6, { hold: 1, wait: 6 });
+    if (!s.isPlayer && P && P.alive) return around(P.pos, this.phase === 'rest' ? 6 : 11, { hold: r.range(3, 7), wait: r.range(6, 10) }); const q = poiGoal(s, b); q.hold = r.range(4, 9); return q;
+  }
+  threat(s) { return s.team === 1 ? enemyCenter(s) : null; }
+  markers() { if (this.phase !== 'fight') return []; const F = this.foes(), all = this.left() <= 3; return F.filter((s) => all || s.kind === 'b').map((s) => ({ x: s.pos.x, y: s.pos.y + s.h + 0.7, z: s.pos.z, foe: true, boss: s.kind === 'b' })); }
+}
+export const MODES = { tdm: TDM, dom: Domination, koth: KOTH, kc: KillConfirmed, gg: GunGame, surv: Survival };
 export const ALL_MODES = { ...MODES, range: Range };
 export { poiGoal, clamp };

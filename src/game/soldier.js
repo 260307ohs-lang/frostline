@@ -15,7 +15,7 @@ export class Soldier {
     this.id = id; this.name = name; this.team = team; this.rng = rng; this.isPlayer = false; this.brain = null; this.rank = 1; this.cls = 'assault';
     this.pos = { x: 0, y: 0, z: 0 }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = 0; this.pitch = 0; this.cmd = newCmd();
     this.alive = false; this.hp = 100; this.k = 0; this.d = 0; this.a = 0; this.score = 0; this.streak = 0; this.caps = 0; this.hs = 0; this.look = 0;
-    this.weps = []; this.slot = 0; this.dmgFrom = new Map(); this.reset();
+    this.weps = []; this.slot = 0; this.dmgFrom = new Map(); this.maxHp = 100; this.mod = { mv: 1, rl: 1, dmg: 1, rg: 1, rd: 5 }; this.reset();
   }
   reset() {
     this.vel.x = this.vel.y = this.vel.z = 0; this.h = H[0]; this.eyeH = EYE[0]; this.stance = 0; this.proneF = 0; this.lean = 0; this.grounded = true; this.air = 0; this.sprint = false; this.sprintF = 0; this.slideT = 0; this.vault = null; this.ads = 0; this.kp = 0; this.ky = 0; this.kpv = 0; this.kyv = 0; this.supp = 0; this.blind = 0; this.snowed = 0; this.stepD = 0; this.stepS = 0; this.lastHurt = -99; this.lastShot = -99; this.swap = 0; this.buf0 = null; this.melT = 0; this.melHit = false; this.nadeT = 0; this.nadeThrown = false; this.spotted = 0; this.breath = 1; this.holding = false; this.gmat = null; this.speed = 0; this.dmgFrom.clear(); this.killer = null; this.walkPhase = 0; this.inspectT = 0; this.jumpCd = 0; this.spawnT = 0; this.spotCd = 0;
@@ -24,7 +24,7 @@ export class Soldier {
     this.weps = [new WeaponState(lo.primary, lo.att && lo.att[lo.primary], lo.camo && lo.camo[lo.primary]), new WeaponState(lo.secondary, lo.att && lo.att[lo.secondary], lo.camo && lo.camo[lo.secondary])];
     this.melee = MELEE[lo.melee] || MELEE.knife; this.nadeDef = NADES[lo.grenade] || NADES.frag; this.nades = this.nadeDef.count; this.slot = 0;
   }
-  spawn(x, y, z, yaw) { this.reset(); this.pos.x = x; this.pos.y = y; this.pos.z = z; this.yaw = this.cmd.yaw = yaw; this.pitch = this.cmd.pitch = 0; this.hp = 100; this.alive = true; this.spawnT = G.time; this.swap = 0.45; ev.emit('spawn', this); }
+  spawn(x, y, z, yaw) { this.reset(); this.pos.x = x; this.pos.y = y; this.pos.z = z; this.yaw = this.cmd.yaw = yaw; this.pitch = this.cmd.pitch = 0; this.hp = this.maxHp; this.alive = true; this.spawnT = G.time; this.swap = 0.45; ev.emit('spawn', this); }
   get wep() { return this.weps[this.slot]; }
   eye(o) { const s = this.leanOff * 1; const c = Math.cos(this.yaw), n = Math.sin(this.yaw); o.x = this.pos.x + c * s; o.y = this.pos.y + this.eyeH + this.stepS - Math.abs(this.lean) * 0.05; o.z = this.pos.z - n * s; return o; }
   get leanOff() { return this.lean * 0.42 * (1 - this.proneF); }
@@ -69,7 +69,7 @@ export class Soldier {
     // 이동
     const W = this.wep, busy = W && (W.rl > 0); this.sprint = c.sprint && c.mz > 0.35 && st === 0 && this.slideT <= 0 && !c.ads && !(c.fire && this.grounded) && this.nadeT <= 0; if (this.sprint && this.speed < 1) this.sprintF = Math.min(this.sprintF, 0.3);
     this.sprintF = approach(this.sprintF, this.sprint && this.speed > 3 ? 1 : 0, dt * 5);
-    let sp = st === 2 ? 0.95 : st === 1 ? 2.35 : this.sprint ? 6.7 : 4.3; sp *= (W ? W.s.move : 1) * (1 - this.ads * 0.42) * (busy ? 0.95 : 1); if (c.mz < 0) sp *= 0.8;
+    let sp = st === 2 ? 0.95 : st === 1 ? 2.35 : this.sprint ? 6.7 : 4.3; sp *= (W ? W.s.move : 1) * this.mod.mv * (1 - this.ads * 0.42) * (busy ? 0.95 : 1); if (c.mz < 0) sp *= 0.8;
     let mx = c.mx, mz = c.mz; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
     const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), wx = (cy * mx - sy * mz) * sp, wz = (-sy * mx - cy * mz) * sp;
     const ice = this.grounded && this.gmat && this.gmat.step === 'ice';
@@ -96,7 +96,7 @@ export class Soldier {
     this.speed = Math.hypot(v.x, v.z);
     if (this.grounded && this.slideT <= 0) { const d = this.speed * dt; this.stepD += d; this.walkPhase += d; const len = this.sprint ? 2.35 : st === 2 ? 1.4 : st === 1 ? 1.7 : 1.75; if (this.stepD > len) { this.stepD = 0; ev.emit('step', this, this.gmat ? this.gmat.step : 'snow', this.sprint ? 1 : st === 0 ? (this.ads > 0.5 ? 0.35 : 0.6) : 0.18); } }
     // 체력 재생
-    if (G.time - this.lastHurt > 5 && this.hp < 100) this.hp = Math.min(100, this.hp + dt * 14);
+    if (G.time - this.lastHurt > this.mod.rd && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + dt * 14 * this.mod.rg);
     this._weapon(dt);
   }
   _tryVault(dx, dz) {
@@ -133,7 +133,7 @@ export class Soldier {
     if (c.inspect && !busy && W.rl <= 0 && this.ads < 0.1) { this.inspectT = 3.2; ev.emit('inspect', this); }
     // 재장전
     if (W.rl > 0) {
-      W.rl -= dt;
+      W.rl -= dt * this.mod.rl;
       if (S.shell) { if (W.rl <= 0) { W.ammo++; W.res--; ev.emit('shell', this); if (W.ammo < S.mag && W.res > 0 && !c.fire) W.rl = W.rlDur = S.rl; else ev.emit('reloadEnd', this); } }
       else if (W.rl <= 0) { const n = Math.min(S.mag + (W.rlEmpty || S.type === 'revolver' || S.id === 'm60' ? 0 : 1) - W.ammo, W.res); W.ammo += n; W.res -= n; ev.emit('reloadEnd', this); }
     } else if ((qR || (W.ammo === 0 && c.fire && !W.trig)) && W.ammo < S.mag && W.res > 0 && !busy && W.bolt <= 0) { B.r = 0; this.startReload(); }
