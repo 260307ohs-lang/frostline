@@ -53,12 +53,12 @@ export class KillConfirmed extends Base {
   static id = 'kc'; static title = '인식표 회수'; static desc = '쓰러진 적의 인식표를 주워야 점수. 아군 인식표는 15초 뒤부터 회수해 적의 득점을 막을 수 있다.'; static limit = 30; static time = 480;
   start() { this.tags = []; }
   onKill(v) { this.tags.push({ x: v.pos.x, y: v.pos.y + 0.5, z: v.pos.z, team: v.team, t: TAG_T, id: ++this.m.uid }); for (const s of G.soldiers) if (s.brain && s.alive && s !== v && hypot2(s.pos.x - v.pos.x, s.pos.z - v.pos.z) < (s.team === v.team ? 0 : 90)) s.brain.nextGoal = Math.min(s.brain.nextGoal, G.time + (s.team === v.team ? 6 : 0.3) + s.idx * 0.1); ev.emit('tagDrop', this.tags[this.tags.length - 1]); }
-  step(dt) { for (let i = this.tags.length - 1; i >= 0; i--) { const g = this.tags[i]; g.t -= dt; let who = null; for (const s of G.soldiers) if (s.alive && (s.team !== g.team || g.t < TAG_T - TAG_D) && hypot2(s.pos.x - g.x, s.pos.z - g.z) < 1.6 && Math.abs(s.pos.y + 0.5 - g.y) < 1.8) { who = s; break; } if (who) { if (who.team !== g.team) { this.m.add(who.team, 1); this.m.award(who, 60, '인식표 회수', 'tag'); } else this.m.award(who, 40, '회수 저지', 'tag'); who.caps++; ev.emit('tagTake', g, who); } if (who || g.t <= 0) { this.tags.splice(i, 1); ev.emit('tagGone', g); } } }
-  goal(s, b) { let best = null, bd = 110; for (const g of this.tags) { if (g.team === s.team && (g.t > TAG_T - TAG_D || hypot2(g.x - s.pos.x, g.z - s.pos.z) > 4)) continue; let d = hypot2(g.x - s.pos.x, g.z - s.pos.z) ; if (g.team === s.team) d = d * 3 + 30; for (const q of G.soldiers) if (q !== s && q.alive && q.team === s.team && q.brain && q.brain.tagId === g.id) d += 18; if (d < bd) { bd = d; best = g; } } b.tagId = best ? best.id : 0; if (best) return { x: best.x, y: best.y - 0.5, z: best.z, hold: 0, wait: 8, push: best.team !== s.team }; return poiGoal(s, b); }
+  step(dt) { for (let i = this.tags.length - 1; i >= 0; i--) { const g = this.tags[i]; g.t -= dt; let who = null; for (const s of G.soldiers) if (s.alive && (s.team !== g.team || g.t < TAG_T - TAG_D - (s.isPlayer ? 0 : 12)) && hypot2(s.pos.x - g.x, s.pos.z - g.z) < 1.6 && Math.abs(s.pos.y + 0.5 - g.y) < 1.8) { who = s; break; } if (who) { if (who.team !== g.team) { this.m.add(who.team, 1); this.m.award(who, 60, '인식표 회수', 'tag'); } else this.m.award(who, 40, '회수 저지', 'tag'); who.caps++; ev.emit('tagTake', g, who); } if (who || g.t <= 0) { this.tags.splice(i, 1); ev.emit('tagGone', g); } } }
+  goal(s, b) { let best = null, bd = 130; for (const g of this.tags) { if (g.team === s.team && (g.t > TAG_T - TAG_D - 12 || hypot2(g.x - s.pos.x, g.z - s.pos.z) > 4)) continue; let d = hypot2(g.x - s.pos.x, g.z - s.pos.z) ; if (g.team === s.team) d = d * 3 + 30; for (const q of G.soldiers) if (q !== s && q.alive && q.team === s.team && q.brain && q.brain.tagId === g.id) d += 18; if (d < bd) { bd = d; best = g; } } b.tagId = best ? best.id : 0; if (best) return { x: best.x, y: best.y - 0.5, z: best.z, hold: 0, wait: 8, push: best.team !== s.team }; return poiGoal(s, b); }
   markers() { return this.tags.map((g) => ({ x: g.x, y: g.y + 0.3, z: g.z, tag: true, team: g.team })); }
 }
 // 건 게임: 처치할 때마다 다음 무기. 마지막 무기까지 먼저 끝낸 사람이 자기 팀을 승리로 이끈다
-const LADDER = ['mp5', 'ak12', 'r870', 'vector', 'm4a1', 'p90', 'rpk', 'g36', 'sks', 'm60', 'scarh', 'deagle', 'g18', 'mosin'];
+const LADDER = ['mp5', 'k2', 'saiga', 'mp7', 'aug', 'ump45', 'dp28', 'famas', 'svd', 'pkm', 'scarh', 'deagle', 'sawnoff', 'mosin'];
 export class GunGame extends Base {
   static id = 'gg'; static title = '건 게임'; static desc = '처치할 때마다 무기가 바뀐다. 14종을 모두 거쳐 먼저 끝까지 가는 사람이 이긴다.'; static limit = 14; static time = 600; static ladder = LADDER;
   lvl(s) { return s.gg || 0; }
@@ -99,8 +99,8 @@ export class Survival extends Base {
   // ── 병력 ──
   gear(s) {
     if (s.team === 0) return s.isPlayer ? this.m.lo : s.loadout; const r = this.r, k = s.kind || 'g'; if (k === 'g') { s.loadout = this.m.botLoadout(s, r, r.pick([0, 0, 1, 1, 3])); s.loadout.grenade = r.pick(['frag', 'smoke', 'snowball', 'snowball']); return s.loadout; }
-    const cls = k === 'r' ? 'scout' : k === 's' ? 'recon' : 'support', prim = k === 'r' ? r.pick([...CLASSES.scout.prim, 'r870']) : k === 's' ? r.pick(['mosin', 'sks']) : k === 'b' ? 'm60' : r.pick(['rpk', 'm60', 'r870']);
-    return (s.loadout = { cls, primary: prim, secondary: r.pick(SECONDARY), melee: k === 'r' ? 'iceaxe' : 'knife', grenade: k === 'b' ? 'frag' : 'smoke', att: {}, camo: { [prim]: k === 'b' ? 'ember' : 'none' } });
+    const cls = k === 'r' ? 'scout' : k === 's' ? 'recon' : 'support', prim = k === 'r' ? r.pick([...CLASSES.scout.prim, 'r870']) : k === 's' ? r.pick(['mosin', 'sks', 'svd']) : k === 'b' ? 'pkm' : r.pick(['rpk', 'm60', 'r870', 'saiga', 'dp28']);
+    return (s.loadout = { cls, primary: prim, secondary: r.pick(SECONDARY), melee: k === 'r' ? r.pick(['iceaxe', 'fireaxe', 'shovel', 'kukri']) : 'knife', grenade: k === 'b' ? 'frag' : 'smoke', att: {}, camo: { [prim]: k === 'b' ? 'ember' : 'none' } });
   }
   onSpawn(s) {
     if (s.team === 0) { this.buff(s); return; } const K = KIND[s.kind || 'g'], n = this.wave, big = s.kind === 'b' && n === this.total, d = { easy: 0.8, normal: 1, hard: 1.15, elite: 1.3 }[this.m.o.difficulty] || 1;
@@ -126,7 +126,7 @@ export class Survival extends Base {
   }
   pick(i) { const k = this.offer && this.offer[i]; if (!k) return false; this.offer = null; this.perks[k] = (this.perks[k] || 0) + 1; if (k === 'flare') this.lives++; for (const s of G.soldiers) if (s.team === 0) { this.buff(s); if (k === 'nade' && s.alive) s.nades += 2; } ev.emit('perk', PERKS[k], this.perks[k]); return true; }
   step(dt) {
-    this.m.left = 3600; const goal = this.phase === 'fight' ? this.wave / this.total : (this.wave / this.total) * 0.45; G.storm += (goal - G.storm) * Math.min(1, dt * 0.35); const P = G.player;
+    this.m.left = 3600; const goal = this.phase === 'fight' ? this.wave / this.total : (this.wave / this.total) * 0.45; if (!G.map.indoor) G.storm += (goal - G.storm) * Math.min(1, dt * 0.35); const P = G.player;
     if (this.phase === 'rest') { this.t -= dt; if (this.offer && P && P.brain && this.t < 13) this.pick(this.r.int(0, this.offer.length - 1)); if (this.t <= 0) this.begin(); return; }
     this.waveT += dt; this.spT -= dt; const F = this.foes(); if (this.pool.length && F.length < this.cap && this.spT <= 0) { const s = G.soldiers.find((q) => q.team === 1 && !q.alive && G.time - (this.downT.has(q.id) ? this.downT.get(q.id) : -9) > 1.5); if (s) { s.kind = this.pool.shift(); this.m.spawnBot(s); if (s.kind === 'b') ev.emit('wave', this, 'boss'); this.spT = F.length < 3 ? 0.4 : lerp(2.4, 1.1, this.wave / 10); } }
     else if (!this.pool.length && !F.length) { this.clear(); return; }
@@ -136,7 +136,7 @@ export class Survival extends Base {
   }
   goal(s, b) {
     const r = b.rng, near = (L) => { let q = null, bd = 1e9; for (const e of L) { const d = hypot2(e.pos.x - s.pos.x, e.pos.z - s.pos.z) * r.range(0.8, 1.3); if (d < bd) { bd = d; q = e; } } return q; }, around = (p, rad, o) => { const q = G.nav.pos(G.nav.randomNear(r, p.x, p.y, p.z, rad, 6)); return Object.assign(q, o); };
-    if (s.team === 1) { const t = near(this.friends()); if (!t || (s.kind === 's' && r.chance(0.6))) return poiGoal(s, b); return around(t.pos, s.kind === 's' ? 24 : 5, { hold: 0.5, wait: r.range(5, 8), push: s.kind !== 's' }); }
+    if (s.team === 1) { const t = near(this.friends()); if (!t || (s.kind === 's' && r.chance(0.6))) return poiGoal(s, b); return around(t.pos, s.kind === 's' ? 24 : 5, { hold: 0.5, wait: r.range(5, 8), push: s.kind !== 's' && b.aggr > 0.72 }); }
     const F = this.foes(), P = G.player; if (this.phase === 'fight' && F.length && (this.left() <= 3 || r.chance(s.isPlayer ? 0.4 : 0.2))) return around(near(F).pos, 6, { hold: 1, wait: 6 });
     if (!s.isPlayer && P && P.alive) return around(P.pos, this.phase === 'rest' ? 6 : 11, { hold: r.range(3, 7), wait: r.range(6, 10) }); const q = poiGoal(s, b); q.hold = r.range(4, 9); return q;
   }

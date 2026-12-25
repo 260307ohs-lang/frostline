@@ -65,7 +65,8 @@ export class Nav {
         for (let s = 1; s <= 4; s++) {
           const xx = x + D[k][0] * s, zz = z + D[k][1] * s; if (xx < 0 || zz < 0 || xx >= nx || zz >= nz) break;
           const cc = xx + zz * nx; let hit = -1, vault = false;
-          for (let q = first[cc]; q < first[cc + 1]; q++) { if (steep[q]) continue; const dy = this.Y[q] - y; if (dy < -STEP && dy > -4.2) { hit = q; } else if (Math.abs(dy) <= STEP) { hit = q; vault = true; } }
+          for (let q = first[cc]; q < first[cc + 1]; q++) { if (steep[q]) continue; const dy = this.Y[q] - y; if (dy < -STEP && dy > -4.2) { const sp = spans[cc], h = this.Y[q]; if (!sp || !sp.some((b) => b[1] > h + 0.3 && b[0] < y + 0.4)) hit = q; } // 바닥판을 뚫고 떨어지는 길은 막는다
+            else if (Math.abs(dy) <= STEP) { hit = q; vault = true; } }
           // 중간이 1.25m 이하로 막혀 있을 때만 통과 가능
           let top = -1e9, wall = false; for (let j = 1; j <= s; j++) { const sp = spans[x + D[k][0] * j + (z + D[k][1] * j) * nx]; if (sp) for (const q of sp) { if (q[1] > y + 1.2 && q[0] < y + 1.9) wall = true; if (q[1] <= y + 1.2 && q[1] > top) top = q[1]; } }
           if (wall) break;

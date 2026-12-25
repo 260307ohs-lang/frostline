@@ -135,7 +135,7 @@ export class Soldier {
     if (W.rl > 0) {
       W.rl -= dt * this.mod.rl;
       if (S.shell) { if (W.rl <= 0) { W.ammo++; W.res--; ev.emit('shell', this); if (W.ammo < S.mag && W.res > 0 && !c.fire) W.rl = W.rlDur = S.rl; else ev.emit('reloadEnd', this); } }
-      else if (W.rl <= 0) { const n = Math.min(S.mag + (W.rlEmpty || S.type === 'revolver' || S.id === 'm60' ? 0 : 1) - W.ammo, W.res); W.ammo += n; W.res -= n; ev.emit('reloadEnd', this); }
+      else if (W.rl <= 0) { const n = Math.min(S.mag + (W.rlEmpty || S.type === 'revolver' || S.mag === 2 || (S.type === 'lmg' && S.modes.length === 1) ? 0 : 1) - W.ammo, W.res); W.ammo += n; W.res -= n; ev.emit('reloadEnd', this); }
     } else if ((qR || (W.ammo === 0 && c.fire && !W.trig)) && W.ammo < S.mag && W.res > 0 && !busy && W.bolt <= 0) { B.r = 0; this.startReload(); }
     // 발사
     const trig = c.fire, press = trig && !W.trig; const mode = W.fireMode;

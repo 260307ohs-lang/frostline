@@ -7,7 +7,8 @@ import { Rng } from '../src/core/rng.js';
 import { testProfile } from '../src/core/save.js';
 const [map = 'station', mode = 'tdm', seed = '1234', secs = '600', diff = 'normal'] = process.argv.slice(2);
 export async function sim(o) {
-  G.headless = true; G.test = { seed: o.seed }; const t0 = performance.now(), L = await loadMap(o.map, o.seed), t1 = performance.now(); const P = testProfile();
+  G.headless = true; G.test = { seed: o.seed }; const t0 = performance.now(), L = await loadMap(o.map, o.seed), t1 = performance.now(); if (process.env.SWAP) { const q = L.def.spawns; L.def.spawns = { 0: q[1], 1: q[0] }; } // SWAP=1: 진영을 바꿔 맵의 치우침을 잰다
+  const P = testProfile();
   const m = new Match({ map: o.map, mode: o.mode, seed: o.seed, perTeam: 8, difficulty: o.diff, playerName: P.name });
   const pl = G.player; pl.brain = new Brain(pl, SKILL.normal, new Rng(o.seed + '/auto')); pl.isBot = true; const lo = { cls: 'assault', primary: 'ak12', secondary: 'm9', melee: 'knife', grenade: 'frag', att: {} };
   const bad = [], kt = [], C = {}; const cnt = (n) => ev.on(n, () => { C[n] = (C[n] || 0) + 1; }); ['shot', 'reload', 'melee', 'nade', 'vault', 'slide', 'jump', 'capture', 'explode', 'glass', 'barrelBoom', 'swap', 'flashed', 'tagTake', 'tagDrop', 'pickup', 'ggUp', 'perk'].forEach(cnt); const waves = []; ev.on('wave', (M, k) => { if (k !== 'boss') waves.push(`${M.wave}${k === 'start' ? '▶' : '✓'}${Math.round(G.time)}s 아군${M.friends().length} 기회${M.lives}`); });

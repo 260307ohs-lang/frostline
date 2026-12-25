@@ -7,7 +7,14 @@ import { Nav } from './nav.js';
 import station from './maps/station.js';
 import village from './maps/village.js';
 import railyard from './maps/railyard.js';
-export const MAPS = { station, village, railyard };
+import xmas from './maps/xmas.js';
+import harbor from './maps/harbor.js';
+import city from './maps/city.js';
+import mall from './maps/mall.js';
+import glacier from './maps/glacier.js';
+import resort from './maps/resort.js';
+import fest from './maps/fest.js';
+export const MAPS = { station, village, railyard, xmas, harbor, city, mall, resort, glacier, fest };
 export const STEP = 1;
 export async function loadMap(id, seed, onP = () => {}) {
   const def = MAPS[id] || MAPS.station, w = new World(def.half + 8), tm = {}; let t = now(); const lap = (n) => { tm[n] = Math.round(now() - t); t = now(); };

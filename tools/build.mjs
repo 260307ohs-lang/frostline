@@ -6,7 +6,7 @@ const r = await esbuild.build({ entryPoints: [path.join(ROOT, 'src/main.js')], b
 const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script'); let css = readFileSync(path.join(ROOT, 'src/ui/style.css'), 'utf8'); const html = readFileSync(path.join(ROOT, 'src/index.html'), 'utf8');
 // 글꼴: 실제로 쓰는 글자만 남긴다
 const text = [...new Set(walk(path.join(ROOT, 'src')).filter((f) => !f.endsWith('.jpg')).map((f) => readFileSync(f, 'utf8')).join(''))].filter((c) => c.charCodeAt(0) > 31).sort().join(''), ko = [...text].filter((c) => c >= '가' && c <= '힣').join(''); const cache = path.join(ROOT, 'tools/fontcache'); mkdirSync(cache, { recursive: true });
-const ascii = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('') + '·×°→←↑↓…–—−±%“”‘’★☆●○◆◇▲▼■□'; const F = [
+const ascii = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('') + '·×°→←↑↓…–—−±%“”‘’★☆●○◆◇▲▼■□∞'; const F = [
   ['Pretendard', 'pretendard/dist/public/static/Pretendard-Medium.otf', 500, ko + ascii], ['Pretendard', 'pretendard/dist/public/static/Pretendard-ExtraBold.otf', 800, ko + ascii],
   ['Black Han Sans', null, 400, ko + ascii], ['Barlow Condensed', '@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2', 600, null], ['Barlow Condensed', '@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2', 700, null]];
 const py = process.env.FROSTLINE_PYLIB ? { ...process.env, PYTHONPATH: process.env.FROSTLINE_PYLIB } : process.env;

@@ -1,6 +1,6 @@
 // 성장: 경험치, 크레딧, 해금, 오늘의 임무, 업적. 전부 로컬 저장.
 import { G, ev } from '../core/g.js';
-import { Rng } from '../core/rng.js';
+import { Rng, hashStr } from '../core/rng.js';
 import { Save, rankOf } from '../core/save.js';
 import { WEAPONS, MELEE, NADES, ATTACH, ATT_SLOTS, CAMOS, attAllowed, CLASSES, SECONDARY } from './weapons.js';
 const P = () => Save.p, info = (id) => WEAPONS[id] || MELEE[id] || NADES[id];
@@ -9,8 +9,12 @@ export const owned = (id) => { const w = info(id), p = P(); return !!w && (p.unl
 export const kills = (id) => P().wk[id] || 0;
 export const attOwned = (w, slot, a) => { const o = ATTACH[slot][a], p = P(); return a === 'none' || p.unlockAll || !!p.attOwned[w + ':' + a] || kills(w) >= (o.need || 0); };
 export const camoOwned = (w, c) => P().unlockAll || kills(w) >= CAMOS[c].need;
-export function buy(id) { const w = info(id), p = P(); if (owned(id) || p.credits < w.price) return false; p.credits -= w.price; p.owned[id] = 1; Save.flush(); return true; }
-export function buyAtt(w, slot, a) { const o = ATTACH[slot][a], p = P(); if (attOwned(w, slot, a) || p.credits < o.price) return false; p.credits -= o.price; p.attOwned[w + ':' + a] = 1; Save.flush(); return true; }
+// 개발자 코드: 맞는 코드를 넣으면 크레딧이 무한이 된다(저장됨). 원문 대신 해시만 둔다
+const CODE = 3049928282; export const codeHash = (s) => hashStr('fl/' + String(s).toUpperCase().replace(/[^0-9A-Z가-힣]/g, ''));
+export const rich = () => !!P().dev; export function enterCode(s) { if (codeHash(s) !== CODE) return false; P().dev = 1; Save.flush(); return true; } export function dropCode() { delete P().dev; Save.flush(); }
+export const canPay = (n) => rich() || P().credits >= n; const pay = (n) => { if (!rich()) P().credits -= n; };
+export function buy(id) { const w = info(id), p = P(); if (owned(id) || !canPay(w.price)) return false; pay(w.price); p.owned[id] = 1; Save.flush(); return true; }
+export function buyAtt(w, slot, a) { const o = ATTACH[slot][a], p = P(); if (attOwned(w, slot, a) || !canPay(o.price)) return false; pay(o.price); p.attOwned[w + ':' + a] = 1; Save.flush(); return true; }
 // 저장된 장비 중 지금 쓸 수 없는 것은 기본값으로 바꿔서 돌려준다
 export function loadoutOf(cls) {
   const p = P(), l = p.loadout[cls || p.loadout.cls], c = cls || p.loadout.cls, o = { cls: c, primary: CLASSES[c].prim.includes(l.primary) && owned(l.primary) ? l.primary : CLASSES[c].prim[0], secondary: SECONDARY.includes(l.secondary) && owned(l.secondary) ? l.secondary : 'm9', melee: owned(l.melee) ? l.melee : 'knife', grenade: owned(l.grenade) ? l.grenade : 'frag', att: {}, camo: {} };
@@ -23,7 +27,7 @@ const DAILY = [
 export function daily() { const p = P(), d = new Date(), k = G.test ? 'test' : `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; if (!p.daily || p.daily.k !== k) { const r = new Rng('daily/' + k); p.daily = { k, l: r.shuffle(DAILY.map((q) => q.id)).slice(0, 3).map((id) => ({ id, v: 0, done: false })) }; } return p.daily.l.map((q) => ({ ...DAILY.find((x) => x.id === q.id), v: q.v, done: q.done, q })); }
 // ── 업적 ──
 export const ACH = [
-  ['first', '첫눈', '첫 처치를 기록하세요', (p) => p.stats.kills >= 1], ['k100', '한파 주의보', '누적 100명 처치', (p) => p.stats.kills >= 100], ['k1000', '한파 경보', '누적 1,000명 처치', (p) => p.stats.kills >= 1000], ['hs50', '고드름처럼', '헤드샷 50회', (p) => p.stats.headshots >= 50], ['s5', '눈덩이 효과', '5연속 처치', (p) => p.stats.bestStreak >= 5], ['s10', '눈사태', '10연속 처치', (p) => p.stats.bestStreak >= 10], ['s20', '빙하기', '20연속 처치', (p) => p.stats.bestStreak >= 20], ['l100', '수평선 너머', '100m 이상 거리에서 처치', (p) => p.stats.longest >= 100], ['win1', '첫 승', '한 판 이기기', (p) => p.stats.wins >= 1], ['win25', '겨울의 제왕', '25번 이기기', (p) => p.stats.wins >= 25], ['mel10', '조용한 밤', '근접 처치 10회', (p) => p.stats.melee >= 10], ['cap20', '깃발은 얼지 않는다', '거점·고지·인식표 20회', (p) => p.stats.caps >= 20], ['gg', '무기고 완주', '건 게임에서 우승', (p) => p.stats.gg >= 1], ['all3', '전국 일주', '세 맵에서 모두 승리', (p) => Object.keys(p.mapWin || {}).length >= 3], ['snow', '눈싸움 챔피언', '눈덩이로 처치', (p) => p.stats.snowK >= 1], ['surv5', '동상 주의', '혹한 생존에서 습격 5번 격퇴', (p) => p.stats.survBest >= 5], ['surv10', '봄이 온다', '혹한 생존 완주', (p) => p.stats.survBest >= 10], ['r20', '베테랑', '계급 20 달성', (p) => rankOf(p.xp) >= 20],
+  ['first', '첫눈', '첫 처치를 기록하세요', (p) => p.stats.kills >= 1], ['k100', '한파 주의보', '누적 100명 처치', (p) => p.stats.kills >= 100], ['k1000', '한파 경보', '누적 1,000명 처치', (p) => p.stats.kills >= 1000], ['hs50', '고드름처럼', '헤드샷 50회', (p) => p.stats.headshots >= 50], ['s5', '눈덩이 효과', '5연속 처치', (p) => p.stats.bestStreak >= 5], ['s10', '눈사태', '10연속 처치', (p) => p.stats.bestStreak >= 10], ['s20', '빙하기', '20연속 처치', (p) => p.stats.bestStreak >= 20], ['l100', '수평선 너머', '100m 이상 거리에서 처치', (p) => p.stats.longest >= 100], ['win1', '첫 승', '한 판 이기기', (p) => p.stats.wins >= 1], ['win25', '겨울의 제왕', '25번 이기기', (p) => p.stats.wins >= 25], ['mel10', '조용한 밤', '근접 처치 10회', (p) => p.stats.melee >= 10], ['cap20', '깃발은 얼지 않는다', '거점·고지·인식표 20회', (p) => p.stats.caps >= 20], ['gg', '무기고 완주', '건 게임에서 우승', (p) => p.stats.gg >= 1], ['all3', '전국 일주', '서로 다른 맵 세 곳에서 승리', (p) => Object.keys(p.mapWin || {}).length >= 3], ['all10', '겨울 완전 정복', '모든 맵에서 승리', (p) => Object.keys(p.mapWin || {}).length >= 10], ['snow', '눈싸움 챔피언', '눈덩이로 처치', (p) => p.stats.snowK >= 1], ['surv5', '동상 주의', '혹한 생존에서 습격 5번 격퇴', (p) => p.stats.survBest >= 5], ['surv10', '봄이 온다', '혹한 생존 완주', (p) => p.stats.survBest >= 10], ['r20', '베테랑', '계급 20 달성', (p) => rankOf(p.xp) >= 20],
 ];
 // 불러온 기록으로 이미 달성한 업적은 알림 없이 채운다
 function syncAch() { const p = P(); for (const [id, , , f] of ACH) if (!p.ach[id] && f(p)) p.ach[id] = 1; }

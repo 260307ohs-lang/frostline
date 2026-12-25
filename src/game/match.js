@@ -10,6 +10,7 @@ import { ALL_MODES as MODES } from './modes.js';
 import { CLASSES, WEAPONS, SECONDARY, ATTACH, ATT_SLOTS, attAllowed } from './weapons.js';
 export const TEAM = [{ name: '프로스트', color: '#58c4ff', short: 'FROST' }, { name: '엠버', color: '#ff8a3d', short: 'EMBER' }];
 const NAMES = ['북풍', '눈보라', '설표', '흰여우', '고드름', '백야', '서리꽃', '함박눈', '진눈깨비', '빙하', '한파', '설원늑대', '칼바람', '눈사태', '순록', '흑곰', '동장군', '얼음송곳', '화톳불', '불씨', '숯댕이', '군고구마', '핫팩', '호빵', '난로', '모닥불', '귤껍질', '붕어빵', '털장갑', '목도리', '썰매개', '부엉이', '삭풍', '상고대', '눈송이', '폭설'];
+const BLADES = ['knife', 'knife', 'knife', 'bayonet', 'bayonet', 'iceaxe', 'candy', 'kukri', 'karambit', 'shovel', 'hockey', 'icicle', 'hwando', 'fireaxe'];
 export class Match {
   constructor(o) {
     this.o = o; this.rng = new Rng(o.seed + '/match'); this.score = [0, 0]; this.over = false; this.winner = -1; this.uid = 0; this.state = 'live'; this.feed = []; this.first = false; this.spotBy = new Map(); this.drops = [];
@@ -25,7 +26,7 @@ export class Match {
   }
   botLoadout(s, r, i) {
     const cls = ['assault', 'scout', 'assault', 'support', 'recon', 'assault', 'scout', 'support'][i % 8], prim = r.pick(CLASSES[cls].prim), W = WEAPONS[prim], att = {}; for (const sl of ATT_SLOTS) if (r.chance(0.5)) { const c = Object.keys(ATTACH[sl]).filter((a) => attAllowed(W, sl, a) && a !== 'ext' && !(sl === 'optic' && W.sight && a !== 'acog')); att[sl] = r.pick(c); }
-    return { cls, primary: prim, secondary: r.pick(SECONDARY), melee: r.pick(['knife', 'knife', 'iceaxe', 'candy']), grenade: r.pick(['frag', 'frag', 'frag', 'smoke', 'flash']), att: { [prim]: att }, camo: { [prim]: r.pick(['none', 'none', 'none', 'winter', 'birch']) } };
+    return { cls, primary: prim, secondary: r.pick(SECONDARY), melee: r.pick(BLADES), grenade: r.pick(['frag', 'frag', 'frag', 'smoke', 'flash']), att: { [prim]: att }, camo: { [prim]: r.pick(['none', 'none', 'none', 'winter', 'birch']) } };
   }
   enemy(a, b) { return a.team !== b.team; }
   add(t, n) { if (this.over) return; this.score[t] = Math.min(this.limit, this.score[t] + n); if (this.score[t] >= this.limit) this.end(t); }
