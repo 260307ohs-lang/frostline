@@ -1,0 +1,70 @@
+// 세션: 맵/뷰 로딩, 매치 진행, 카메라, 1인칭/3인칭 뷰를 하나로 묶는다
+import * as THREE from 'three';
+import { G, ev } from '../core/g.js';
+import { clamp01, damp, lerp, smooth, wrapPi, clamp, DEG } from '../core/math.js';
+import { vr } from '../core/rng.js';
+import { MASK, RayHit } from '../engine/physics.js';
+import { U } from '../engine/materials.js';
+import { loadMap, MAPS } from '../world/load.js';
+import { buildView, sampleVol } from '../world/view.js';
+import { Match } from './match.js';
+import { CharView, Corpses } from './charview.js';
+import { ViewModel } from './viewmodel.js';
+import { Controller } from './player.js';
+import { AutoPilot } from './auto.js';
+import { FX } from '../engine/fx.js';
+import { Train } from './train.js';
+const lv = [0, 0, 0, 1], rh = new RayHit(), V = new THREE.Vector3(), V2 = new THREE.Vector3();
+export const vfov = (h) => (2 * Math.atan(Math.tan((h * DEG) / 2) / (16 / 9))) / DEG;
+export class Session {
+  constructor(R, inp, audio, set) {
+    this.R = R; this.inp = inp; this.au = audio; this.set = set; this.fx = new FX(R); this.vm = new ViewModel(R); this.vm.setTex(this.fx.tex); this.fx.vm = this.vm; this.ctl = new Controller(inp, set); this.auto = new AutoPilot(inp, this.ctl); this.state = 'none'; this.chars = []; this.cor = new Corpses(R.scene, 12); this.ts = 1; this.t = 0; this.camRoll = 0; this.deadT = 0; this.camP = new THREE.Vector3(); this.perf = { sim: 0, view: 0, draw: 0 }; this.sunV = 1; this.menuCam = 0; this.hook();
+  }
+  async load(id, onP = () => {}) {
+    if (this.L && this.L.def.id === id) { this.V.restore(); return; } if (this.V) this.V.dispose(); this.clearMatch(); this.fx.reset(); const L = await loadMap(id, 'frostline', onP); this.L = G.mapL = L; this.V = await buildView(L, this.R.scene, this.R.r, onP); L.kit.chunks = new Map(); this.R.theme(L.def.sky); this.fx.theme(L.def.sky, this.R.q.snow); G.map = L.def; G.world = L.world; G.nav = L.nav; this.minimap = null; if (this.train) { this.train.dispose(); this.train = null; } if (L.def.train) this.train = new Train(this.R.scene, L.def.train); await onP(0.95, '조준경 닦는 중'); await this.warm();
+  }
+  async warm() { // 첫 프레임 끊김을 없애기 위해 셰이더를 미리 컴파일
+    const R = this.R; try { await R.r.compileAsync(R.scene, R.cam); await R.r.compileAsync(R.vs, R.vcam); } catch (e) { /* 무시 */ }
+  }
+  clearMatch() { for (const c of this.chars) c.dispose(); this.chars = []; this.cor.clear(); if (this.auto.on) this.auto.detach(); this.match = null; G.match = null; G.soldiers = []; G.player = null; G.mode = null; }
+  begin(o) {
+    this.clearMatch(); this.V.restore(); this.fx.reset(); this.o = o; const m = (this.match = new Match(o)); this.chars = G.soldiers.map((s) => { const c = new CharView(this.R.scene, s); s.view = c; if (s.isPlayer) this.pv = c; return c; }); this.pv.mesh.material = shadowOnly; this.pv.ghost = shadowOnly; this.state = 'deploy'; this.ts = 1; this.deadT = 0; this.fx.on = true; this.au.on = true; this.third = false; this.shotsFrom = []; this.hurtDir = []; ev.emit('matchStart', m); return m;
+  }
+  spawn(lo, opt) { const s = this.match.spawnPlayer(lo, opt); this.ctl.attach(s); this.vm.attach(s); this.state = 'play'; this.setThird(false); this.R.fx.dead = 0; if (this.wantAuto && !this.auto.on) { this.auto.o.seed = this.o.seed; this.auto.attach(s); this.auto.b.onSpawn(); } return s; }
+  setThird(v) { this.third = v; this.fx.third = v; this.au.third = v; }
+  hook() {
+    ev.on('kill', (v, k, info) => { if (!v.view) return; if (v.isPlayer) { v.view.mesh.visible = true; v.view.pose(0.001); } this.cor.spawn(v.view, info); if (v.isPlayer) { this.state = 'dead'; this.deadT = 0; this.killer = k; this.killInfo = info; this.camP.copy(this.R.cam.position); this.dy = this.ctl.yaw; this.dp = this.ctl.pitch; this.setThird(true); this.au.heartOn = false; } });
+    ev.on('hurt', (v, a, src) => { if (!v.isPlayer) return; this.R.fx.hurt = Math.min(1.2, this.R.fx.hurt + a / 45); this.kick = (this.kick || 0) + Math.min(1, a / 50); if (src && src !== v) this.hurtDir.push({ x: src.pos.x, z: src.pos.z, t: 1.4, a }); });
+    ev.on('flashed', (s, k) => { if (s.isPlayer) this.R.fx.flash = Math.max(this.R.fx.flash, 0.6 + k); }); ev.on('matchEnd', () => { this.endT = 0; if (this.match) this.ts = 0.3; });
+  }
+  sim(dt) { // 고정/가변 스텝 하나
+    const s = G.player; if (this.state === 'play' && s.alive) this.ctl.update(dt); this.match.step(dt);
+  }
+  frame(dt, draw = true) {
+    const R = this.R; this.t += dt; const t0 = performance.now(); U.uTime.value += dt; if (this.train) this.train.update(this.paused ? 0 : dt * this.ts, this.fx, this.au); if (this.state === 'menu' || !this.match) { this.menuFrame(dt); if (draw) R.render(!!this.showVM); return; }
+    if (this.match.over) { this.endT += dt; this.ts = this.endT < 1.6 ? 0.3 : damp(this.ts, 0.8, 3, dt); }
+    const sd = dt * this.ts, n = Math.max(1, Math.ceil(sd / (1 / 42))); if (!this.paused) for (let i = 0; i < n; i++) { this.sim(sd / n); this.inp.endFrame(); } else this.inp.endFrame(); const t1 = performance.now(); this.visual(this.paused ? 0.0001 : sd); const t2 = performance.now(); if (draw) R.render(this.state === 'play' && G.player.alive && !this.hideVM); const t3 = performance.now(), P = this.perf; P.sim = lerp(P.sim, t1 - t0, 0.1); P.view = lerp(P.view, t2 - t1, 0.1); P.draw = lerp(P.draw, t3 - t2, 0.1);
+  }
+  visual(dt) {
+    const s = G.player, R = this.R, cam = R.cam, F = R.fx, set = this.set; const k = clamp01(dt * 60);
+    if (this.state === 'play') {
+      const e = s.eye(V), W = s.wep, z = W ? W.s.zoom : 1, a = smooth(0, 1, s.ads), b = this.vm.bob, bA = this.vm.bobA * set.bob * (1 - a * 0.85); cam.position.set(e.x, e.y, e.z); const cr = Math.cos(s.yaw), sr = Math.sin(s.yaw), bx = Math.sin(b) * 0.013 * bA, by = -Math.abs(Math.cos(b)) * 0.02 * bA; cam.position.x += cr * bx; cam.position.z -= sr * bx; cam.position.y += by + this.vm.ly.x * 0.03 * set.bob;
+      const side = (s.vel.x * cr - s.vel.z * sr) / 7; this.camRoll = damp(this.camRoll, -s.lean * 0.13 * (1 - s.proneF) - side * 0.016 - (s.slideT > 0 ? 0.05 : 0), 10, dt); this.kick = damp(this.kick || 0, 0, 9, dt); const sh = this.fx.shake ** 2 * 0.045 + (G.time - s.lastShot < 0.07 ? 0.0009 : 0), sx = (vr.next() - 0.5) * sh, sy = (vr.next() - 0.5) * sh; const vz = s.vault ? Math.sin(clamp01(s.vault.t / s.vault.d) * Math.PI) : 0; cam.rotation.set(clamp(s.pitch + s.kp + sx + this.kick * 0.03 - vz * 0.09, -1.55, 1.55), s.yaw + s.ky + sy, this.camRoll + Math.sin(b) * 0.0022 * bA + sx + vz * 0.05);
+      const bf = vfov(set.fov + (s.sprintF * 5 + (s.slideT > 0 ? 4 : 0)) * (1 - a)), zf = (2 * Math.atan(Math.tan((bf * DEG) / 2) / lerp(1, z, a))) / DEG; cam.fov = zf; cam.updateProjectionMatrix(); const vf = lerp(58, 47, a); if (Math.abs(R.vcam.fov - vf) > 0.01) { R.vcam.fov = vf; R.vcam.updateProjectionMatrix(); }
+      this.vm.update(Math.max(dt, 1e-4), this.ctl.mdx, this.ctl.mdy, cam); F.scope = this.vm.scoped ? 1 : 0; F.scopeR = 0.43; F.supp = clamp01(s.supp * 0.75) * 0.9; const low = clamp01((45 - s.hp) / 45); F.lowhp = damp(F.lowhp, low, 5, dt); F.frost = damp(F.frost, low * 0.75, 2.5, dt); F.snow = s.snowed; F.dead = damp(F.dead, 0, 8, dt); this.au.heartOn = s.hp < 34 && s.alive; this.au.muf = s.hp < 22 && !this.match.over; F.blur = 0;
+    } else if (this.state === 'dead') {
+      this.deadT += dt; const t = this.deadT, K = this.killer, c = this.cor.pool[(this.cor.i + this.cor.n - 1) % this.cor.n]; const h = V.copy(c.J[0]); let yaw = this.dy; if (K && K !== s) yaw = Math.atan2(-(K.pos.x - h.x), -(K.pos.z - h.z)); this.dy += wrapPi(yaw - this.dy) * (1 - Math.exp(-3.4 * dt)); const d = lerp(0.6, 3.6, smooth(0, 1.1, t)); const fx = -Math.sin(this.dy), fz = -Math.cos(this.dy); V2.set(-fx, 0.42, -fz).normalize(); const m = G.world.raycast(h.x, h.y + 0.5, h.z, V2.x, V2.y, V2.z, d, MASK.MOVE, rh) ? Math.max(0.5, rh.t - 0.25) : d; const T = V2.multiplyScalar(m).add(h); T.y += 0.5; const gy = G.world.height(T.x, T.z) + 0.4; if (T.y < gy) T.y = gy; cam.position.lerp(T, 1 - Math.exp(-5 * dt)); this.dp = damp(this.dp, -0.24, 3, dt); cam.rotation.set(this.dp, this.dy, 0.02); cam.fov = damp(cam.fov, 52, 4, dt); cam.updateProjectionMatrix(); F.dead = damp(F.dead, 1, 3, dt); F.scope = 0; F.lowhp = F.frost = F.supp = 0; F.snow = 0; this.vm.scoped = false; this.au.muf = t < 1.4;
+    } else if (this.state === 'deploy') this.mapCam(dt);
+    F.hurt = damp(F.hurt, 0, 3.4, dt); if (s && s.blind > 0.4) F.flash = Math.max(F.flash, Math.min(1, s.blind * 0.8)); F.flash = Math.max(0, F.flash - dt * 0.8); F.fade = damp(F.fade, this.fade || 0, 10, dt); for (let i = this.hurtDir.length - 1; i >= 0; i--) if ((this.hurtDir[i].t -= dt) <= 0) this.hurtDir.splice(i, 1);
+    cam.updateMatrixWorld(); const c = cam.position; sampleVol(this.L, c.x, c.y, c.z, lv); const sd = U.sunDir.value, sv = lv[3] > 0.08 && !G.world.blocked(c.x, c.y, c.z, c.x + sd.x * 60, c.y + sd.y * 60, c.z + sd.z * 60, MASK.SIGHT) ? 1 : 0; this.sunV = damp(this.sunV, sv, 9, dt); this.lvS = this.lvS || lv.slice(); for (let i = 0; i < 4; i++) this.lvS[i] = damp(this.lvS[i], lv[i], 8, dt); R.setVMLight(this.lvS, this.sunV); this.au.ind = damp(this.au.ind, 1 - clamp01(this.lvS[3] * 1.6), 4, dt);
+    for (const v of this.chars) { if (v.s.isPlayer) { v.hidden = false; } v.update(dt, cam); } this.cor.update(dt); this.fx.update(dt, cam); this.au.listen(cam, Math.max(dt, 1e-4)); this.ctl.mdx = damp(this.ctl.mdx, 0, 26, Math.max(dt, 1 / 240)); this.ctl.mdy = damp(this.ctl.mdy, 0, 26, Math.max(dt, 1 / 240)); this.tags(dt); void k;
+  }
+  tags(dt) { // 인식표 회수 모드의 떠 있는 표
+    const M = G.mode; if (!M || !M.tags) { if (this.tagM) for (const m of this.tagM.values()) m.visible = false; return; } this.tagM = this.tagM || new Map(); const seen = new Set(); for (const g of M.tags) { seen.add(g.id); let m = this.tagM.get(g.id); if (!m) { m = new THREE.Mesh(tagGeo, g.team === 0 ? tagB : tagO); m.castShadow = true; this.R.scene.add(m); this.tagM.set(g.id, m); } m.position.set(g.x, g.y + 0.35 + Math.sin(this.t * 2.4 + g.id) * 0.08, g.z); m.rotation.y += dt * 2.2; } for (const [id, m] of this.tagM) if (!seen.has(id)) { this.R.scene.remove(m); this.tagM.delete(id); }
+  }
+  mapCam(dt) { const s = this.L.def, c = this.R.cam; this.dc = (this.dc || 0) + dt; const Z = s.spawns[0][0], a = Math.atan2(Z.x, Z.z) + Math.sin(this.dc * 0.12) * 0.25; const r = Math.min(s.bx, s.bz) * 0.95; V.set(Math.sin(a) * r, 46, Math.cos(a) * r); c.position.lerp(V, this.dcI ? 1 - Math.exp(-2.4 * dt) : 1); this.dcI = 1; c.rotation.set(-0.72, a, 0); c.fov = 52; c.updateProjectionMatrix(); this.R.fx.scope = 0; for (const k of ['dead', 'lowhp', 'frost', 'supp', 'snow', 'hurt']) this.R.fx[k] = damp(this.R.fx[k], 0, 6, dt); }
+  menuFrame(dt) {
+    const R = this.R, c = R.cam, L = this.L; if (!L) return; this.menuCam += dt; const shots = L.def.menu || [{ p: [-20, 6, 30], t: [0, 4, -4] }], n = shots.length, D = 13, i = Math.floor(this.menuCam / D) % n, k = (this.menuCam % D) / D, S = this.menuShot === undefined ? shots[i] : shots[0]; const q = this.menuShot === undefined ? k : 0.5 + Math.sin(this.menuCam * 0.12) * 0.5; const d = S.d || [2.5, 0.3, 0]; c.position.set(S.p[0] + d[0] * (q - 0.5), S.p[1] + d[1] * (q - 0.5), S.p[2] + d[2] * (q - 0.5)); c.lookAt(S.t[0], S.t[1], S.t[2]); c.fov = S.fov || 48; c.updateProjectionMatrix(); c.updateMatrixWorld(); const F = R.fx; for (const f of ['dead', 'lowhp', 'frost', 'supp', 'snow', 'hurt', 'scope', 'flash']) F[f] = 0; F.fade = this.menuShot === undefined ? Math.max(0, 1 - Math.min(k, 1 - k) * D * 1.6) : 0; if (this.menuUpdate) this.menuUpdate(dt); this.fx.update(dt, c); this.au.listen(c, dt); this.au.ind = 0; this.au.heartOn = false; this.au.muf = false;
+  }
+}
+const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); const tagGeo = new THREE.BoxGeometry(0.2, 0.32, 0.03); const tagB = new THREE.MeshStandardMaterial({ color: 0x58c4ff, metalness: 0.7, roughness: 0.3, emissive: 0x1f7fc0, emissiveIntensity: 1.6 }), tagO = new THREE.MeshStandardMaterial({ color: 0xff8a3d, metalness: 0.7, roughness: 0.3, emissive: 0xc04a10, emissiveIntensity: 1.6 }); export { MAPS };

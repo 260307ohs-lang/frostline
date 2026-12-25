@@ -1,0 +1,4 @@
+* text=auto eol=lf
+FROSTLINE.html -text -diff linguist-generated
+*.woff2 binary
+*.jpg binary
