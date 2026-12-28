@@ -26,7 +26,7 @@ export class Touch {
   start(force) { this.force = force; const m = this.mode(); this.set(m === 'on' || (m === 'auto' && this.coarse)); }
   set(v) {
     this.on = v; const I = this.app.inp; I.touch = v ? this.v : null; this.clear(); document.body.classList.toggle('touch', v); if (this.app.hud) this.app.hud.touch = v; this.app.R.pm = v ? 1.5 : 1; this.layout(); if (this.app.R.size && this.app.R.q) { if (this.app.gpu !== undefined) { this.app.autoQ = this.app.pickQ(); this.app.setQ(); } else this.app.R.size(); }
-    if (this.app.menu && this.app.menu.scr === 'main') this.app.menu.main();
+    if (this.app.menu && ['main', 'home'].includes(this.app.menu.scr)) this.app.menu[this.app.menu.scr]();
   }
   buzz(ms) { if (this.on && this.app.set.vibrate && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) { /* 무시 */ } }
   layout() { const H = innerHeight; this.el.style.setProperty('--k', String(Math.max(0.6, Math.min(this.app.set.btnSize || 1, H <= 330 ? (H - 78) / 210 : (H - 74) / 268)))); const p = this.on && innerHeight > innerWidth && !this.port; this.turn.classList.toggle('on', p); if (this.app.hud) { const c = getComputedStyle(this.el); this.app.hud.il = parseFloat(c.paddingLeft) || 0; this.app.hud.ir = parseFloat(c.paddingRight) || 0; } if (p && this.app.live && this.app.live() && !G.test) this.app.pause(); }

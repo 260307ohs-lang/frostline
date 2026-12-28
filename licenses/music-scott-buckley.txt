@@ -1,6 +1,7 @@
 오퍼레이션 음악 / Operation music
 
-'Uprising', 'Song Of The Forge', 'Juggernaut', 'Fate and Fortune', 'Victor Lux', 'This Too Shall Pass'
+'Uprising', 'Song Of The Forge', 'Juggernaut', 'Fate and Fortune', 'Victor Lux', 'This Too Shall Pass',
+'Hyperion', 'Vanguard', 'Monomyth - The Endurance', 'Ignis', 'Terminus'
 by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
 
 License: Creative Commons Attribution 4.0 International

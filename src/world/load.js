@@ -16,7 +16,11 @@ import resort from './maps/resort.js';
 import fest from './maps/fest.js';
 import front from './maps/front.js';
 import citadel from './maps/citadel.js';
-export const MAPS = { station, village, railyard, xmas, harbor, city, mall, resort, glacier, fest, front, citadel };
+import coast from './maps/coast.js';
+import dam from './maps/dam.js';
+import airbase from './maps/airbase.js';
+import capital from './maps/capital.js';
+export const MAPS = { station, village, railyard, xmas, harbor, city, mall, resort, glacier, fest, front, citadel, coast, dam, airbase, capital };
 // 오퍼레이션에서만 쓰는 대형 맵(op: true)은 다른 모드의 목록에 넣지 않는다
 export const mapList = (op) => Object.values(MAPS).filter((m) => op || !m.op);
 export const STEP = 1;

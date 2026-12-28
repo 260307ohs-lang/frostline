@@ -2,7 +2,7 @@
 import { G, ev } from '../core/g.js';
 import { MASK, RayHit } from '../engine/physics.js';
 import { clamp01, lerp } from '../core/math.js';
-const rh = new RayHit(), rb = new RayHit(); const GB = 9.8;
+const rh = new RayHit(), rb = new RayHit(); const GB = 9.8, HEAVY = { shell: 1, bomb: 1, cannon: 1 }; // 큰 포탄은 벽 너머까지 흔들고, 넓게 제압한다
 export class Combat {
   constructor(match) { this.m = match; this.bul = []; this.free = []; this.nades = []; this.smokes = []; this.bid = 0; }
   bullet(s, W, x, y, z, dx, dy, dz, idx) {
@@ -25,12 +25,13 @@ export class Combat {
           const px = s.pos.x - b.x, py = s.pos.y + s.eyeH - b.y, pz = s.pos.z - b.z, t = px * dx + py * dy + pz * dz; if (t > 0 && t < best) { const ex = px - dx * t, ey = py - dy * t, ez = pz - dz * t, q = ex * ex + ey * ey + ez * ez; if (q < 3.2) { b.near |= 1 << s.id; s.supp = Math.min(1.6, s.supp + (0.22 * (1.8 - Math.sqrt(q))) / 1.8 * (b.S.pellets > 1 ? 0.4 : 1.2)); ev.emit('whiz', s, b, b.x + dx * t, b.y + dy * t, b.z + dz * t); if (s.brain) s.brain.onShotAt(b.s); } }
         }
       }
+      const O = this.m.mode; if (O.tank && O.tank.shot(b, dx, dy, dz, best)) return false;
       if (tgt) {
         const d = b.dist + best, S = b.S; let dmg = this.dmgAt(S, d) * (part === 0 ? S.head : part === 2 ? S.limb : 1) * b.s.mod.dmg; if (b.wall) dmg *= clamp01(0.35 + (b.pen / S.pen) * 0.65);
         const hx = b.x + dx * best, hy = b.y + dy * best, hz = b.z + dz * best; b.s.stHits = (b.s.stHits || 0) + 1; ev.emit('hitBody', b.s, tgt, { x: hx, y: hy, z: hz, dx, dy, dz, part, dmg });
         this.m.damage(tgt, dmg, b.s, { part, wep: b.W.id, dist: d, dx, dy, dz, wall: b.wall }); return false;
       }
-      if (this.m.mode.air && this.m.mode.hitAir(b, dx, dy, dz, best)) return false;
+      if ((O.air && O.hitAir(b, dx, dy, dz, best)) || (O.plane && O.hitPlane(b, dx, dy, dz, best)) || (O.wing && O.wing.shot(b, dx, dy, dz, best))) return false;
       if (!hit) { b.x += dx * left; b.y += dy * left; b.z += dz * left; b.dist += left; break; }
       const c = rh.col, t = rh.t; b.x += dx * t; b.y += dy * t; b.z += dz * t; b.dist += t; left -= t;
       ev.emit('impact', b, { x: b.x, y: b.y, z: b.z, nx: rh.nx, ny: rh.ny, nz: rh.nz, fx: c ? c.mat.fx : G.world.surfMat(b.x, b.z).fx, col: c, dx, dy, dz });
@@ -66,10 +67,11 @@ export class Combat {
   explode(x, y, z, r, dmg, src, wep) {
     ev.emit('explode', x, y, z, r, wep); G.match.noise(x, z, 90, src, true);
     for (const s of G.soldiers) {
-      if (!s.alive || (src && s.team === src.team && s !== src)) continue; const cx = s.pos.x, cy = s.pos.y + s.h * 0.55, cz = s.pos.z, d = Math.hypot(cx - x, cy - y, cz - z); if (d > r) continue;
-      let k = 1 - d / r; k = k * (2 - k); if (G.world.blocked(x, y + 0.25, z, cx, cy, cz, MASK.BULLET) && G.world.blocked(x, y + 0.25, z, cx, s.pos.y + s.eyeH, cz, MASK.BULLET)) k *= 0.12;
+      if (!s.alive || (src && s.team === src.team && s !== src)) continue; const cx = s.pos.x, cy = s.pos.y + s.h * 0.55, cz = s.pos.z, d = Math.hypot(cx - x, cy - y, cz - z), hv = HEAVY[wep]; if (d > r) { if (hv && d < r * 2.3) s.supp = Math.min(1.6, s.supp + 0.9 * (1 - d / (r * 2.3))); continue; }
+      let k = 1 - d / r; k = k * (2 - k); if (G.world.blocked(x, y + 0.25, z, cx, cy, cz, MASK.BULLET) && G.world.blocked(x, y + 0.25, z, cx, s.pos.y + s.eyeH, cz, MASK.BULLET)) k *= hv ? 0.34 : 0.12;
       if (k > 0.03) { const l = d || 1; s.vel.x += ((cx - x) / l) * k * 5; s.vel.z += ((cz - z) / l) * k * 5; s.supp = Math.min(1.6, s.supp + k); this.m.damage(s, dmg * k, src, { part: 1, wep, dx: (cx - x) / l, dy: 0.6, dz: (cz - z) / l, boom: k, dist: src ? Math.hypot(src.pos.x - cx, src.pos.z - cz) : 0 }); }
     }
+    if (this.m.mode.tank) this.m.mode.tank.boom(x, y, z, r, dmg, src);
     // 주변의 부서지는 물체
     for (const c of G.world.gather(x, z, r * 0.7, y - r * 0.7, y + r * 0.7, MASK.ALL).slice()) if (c.onHit && !c.dead) c.onHit(c, { s: src, boom: true }, 200);
   }

@@ -18,7 +18,7 @@ export class Soldier {
     this.weps = []; this.slot = 0; this.dmgFrom = new Map(); this.maxHp = 100; this.mod = { mv: 1, rl: 1, dmg: 1, rg: 1, rd: 5 }; this.reset();
   }
   reset() {
-    this.vel.x = this.vel.y = this.vel.z = 0; this.h = H[0]; this.eyeH = EYE[0]; this.stance = 0; this.proneF = 0; this.lean = 0; this.grounded = true; this.air = 0; this.sprint = false; this.sprintF = 0; this.slideT = 0; this.vault = null; this.ads = 0; this.kp = 0; this.ky = 0; this.kpv = 0; this.kyv = 0; this.supp = 0; this.blind = 0; this.snowed = 0; this.stepD = 0; this.stepS = 0; this.lastHurt = -99; this.lastShot = -99; this.swap = 0; this.buf0 = null; this.melT = 0; this.melHit = false; this.nadeT = 0; this.nadeThrown = false; this.spotted = 0; this.breath = 1; this.holding = false; this.gmat = null; this.speed = 0; this.dmgFrom.clear(); this.killer = null; this.walkPhase = 0; this.inspectT = 0; this.jumpCd = 0; this.spawnT = 0; this.spotCd = 0;
+    this.vel.x = this.vel.y = this.vel.z = 0; this.h = H[0]; this.eyeH = EYE[0]; this.stance = 0; this.proneF = 0; this.lean = 0; this.grounded = true; this.air = 0; this.sprint = false; this.sprintF = 0; this.slideT = 0; this.vault = null; this.ads = 0; this.kp = 0; this.ky = 0; this.kpv = 0; this.kyv = 0; this.supp = 0; this.blind = 0; this.snowed = 0; this.stepD = 0; this.stepS = 0; this.lastHurt = -99; this.lastShot = -99; this.swap = 0; this.buf0 = null; this.melT = 0; this.melHit = false; this.nadeT = 0; this.nadeThrown = false; this.spotted = 0; this.breath = 1; this.holding = false; this.gmat = null; this.speed = 0; this.dmgFrom.clear(); this.killer = null; this.walkPhase = 0; this.inspectT = 0; this.jumpCd = 0; this.spawnT = 0; this.spotCd = 0; this.chute = null;
   }
   equip(lo) {
     this.weps = [new WeaponState(lo.primary, lo.att && lo.att[lo.primary], lo.camo && lo.camo[lo.primary]), new WeaponState(lo.secondary, lo.att && lo.att[lo.secondary], lo.camo && lo.camo[lo.secondary])];
@@ -55,6 +55,7 @@ export class Soldier {
     this.stepS = damp(this.stepS, 0, 14, dt);
     // 넘기(파쿠르) 중
     if (this.vault) { const q = this.vault; q.t += dt; const t = clamp01(q.t / q.d), up = clamp01(t * 1.6), fw = clamp01((t - 0.35) / 0.65); p.y = q.y0 + (q.y1 - q.y0) * (1 - (1 - up) * (1 - up)); p.x = q.x0 + (q.x1 - q.x0) * fw * fw * (3 - 2 * fw); p.z = q.z0 + (q.z1 - q.z0) * fw * fw * (3 - 2 * fw); if (t >= 1) { this.vault = null; v.x = q.dx * 3.6; v.z = q.dz * 3.6; v.y = 0; w.resolve(p, this.h, R, v); } this.ads = approach(this.ads, 0, dt * 6); this._weapon(dt); return; }
+    if (this.chute) return this._fall(dt);
     // 자세
     let st = c.stance; const moving = Math.abs(c.mx) + Math.abs(c.mz) > 0.1;
     if (c.slide && this.grounded && this.slideT <= 0 && this.speed > 4.6 && this.stance === 0) { this.slideT = 1.15; const s = Math.max(this.speed, 5) , k = Math.min(9.2, s + 2.6) / s; v.x *= k; v.z *= k; ev.emit('slide', this); }
@@ -98,6 +99,15 @@ export class Soldier {
     // 체력 재생
     if (G.time - this.lastHurt > this.mod.rd && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + dt * 14 * this.mod.rg);
     this._weapon(dt);
+  }
+  // ── 낙하산 ── 자유 낙하 → 펴짐(높이 at 이하이거나 점프) → 방향 조종 → 착지
+  jump(o) { this.chute = { t: 0, open: 0, at: 21, alt: 99, ...o }; this.grounded = false; this.air = 1; this.vel.x = o.vx || 0; this.vel.z = o.vz || 0; this.vel.y = -1; ev.emit('jumpOut', this); }
+  _fall(dt) {
+    const q = this.chute, c = this.cmd, w = G.world, p = this.pos, v = this.vel, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), M = G.map; q.t += dt; this.stance = 0; this.h = damp(this.h, H[0], 11, dt); this.eyeH = damp(this.eyeH, EYE[0], 11, dt); this.proneF = this.lean = this.slideT = 0; this.sprint = false; this.sprintF = approach(this.sprintF, 0, dt * 5); this.grounded = false; this.air = 1;
+    q.alt = p.y - Math.max(w.height(p.x, p.z), w.floorBelow(p.x, p.y + 0.4, p.z, 90)); if (!q.open && ((c.jump && q.t > 0.4) || q.alt < q.at || q.t > 5)) { q.open = q.t; ev.emit('chute', this); }
+    let mx = c.mx, mz = c.mz; const ml = Math.hypot(mx, mz), sp = q.open ? 7.2 : 10, k = 1 - Math.exp(-(q.open ? 1.8 : 1.1) * dt); if (ml > 1) { mx /= ml; mz /= ml; } v.x += ((cy * mx - sy * mz) * sp - v.x) * k; v.z += ((-sy * mx - cy * mz) * sp - v.z) * k; if (q.open) v.y += ((q.alt < 3.5 ? -4.2 : -6.4) - v.y) * (1 - Math.exp(-4.4 * dt)); else v.y = Math.max(-27, v.y - GRAV * dt);
+    p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt; const C = w.resolve(p, this.h, R, v); if (M) { const bx = M.bx - 0.5, bz = M.bz - 0.5; if (Math.abs(p.x) > bx) { p.x = Math.sign(p.x) * bx; v.x = 0; } if (Math.abs(p.z) > bz) { p.z = Math.sign(p.z) * bz; v.z = 0; } } this.speed = 0;
+    if (C.ground) { this.chute = null; this.grounded = true; this.air = 0; this.gmat = C.gmat; this.gcol = C.gcol; v.y = 0; ev.emit('land', this, 7); ev.emit('chuteOff', this); if (G.mode && G.mode.landed) G.mode.landed(this); } else if (!q.open) c.fire = c.ads = c.melee = c.nade = false; this._weapon(dt);
   }
   _tryVault(dx, dz) {
     const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const w = G.world, p = this.pos;

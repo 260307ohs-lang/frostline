@@ -2,7 +2,7 @@
 import { DEFAULT_BINDS } from './input.js';
 const KEY = 'frostline.profile.v1';
 export const DEFAULT_SETTINGS = {
-  sens: 1.0, adsSens: 0.85, fov: 85, quality: 'auto', vol: 0.8, music: 0.5, invertY: false,
+  sens: 1.0, adsSens: 0.85, fov: 85, quality: 'auto', vol: 0.8, music: 0.8, invertY: false,
   adsToggle: false, crouchToggle: true, sprintToggle: false, bob: 1, blood: true, showFps: false, crosshair: '#ffffff', hudScale: 1, difficulty: 'normal', motionBlur: false, grain: true, killcam: true, cine: true,
   touch: 'auto', tSens: 1, btnSize: 1, aimAssist: true, autoFire: false, vibrate: true,
 };
@@ -15,7 +15,7 @@ const DEFAULT_LOADOUT = {
 };
 export function freshProfile() {
   return {
-    v: 1, name: '신병', xp: 0, credits: 400, owned: {}, attOwned: {}, wk: {}, camo: {}, ach: {}, daily: {},
+    v: 1, mv: 1, name: '신병', xp: 0, credits: 400, owned: {}, attOwned: {}, wk: {}, camo: {}, ach: {}, daily: {},
     stats: { kills: 0, deaths: 0, assists: 0, headshots: 0, shots: 0, hits: 0, wins: 0, matches: 0, bestStreak: 0, time: 0, longest: 0, score: 0, caps: 0, melee: 0, nade: 0 },
     loadout: JSON.parse(JSON.stringify(DEFAULT_LOADOUT)),
     settings: { ...DEFAULT_SETTINGS }, binds: { ...DEFAULT_BINDS }, seenTips: {},
@@ -38,7 +38,7 @@ export const Save = {
   p: null, volatile: false, broken: false,
   load(test) {
     if (test) { this.volatile = true; this.p = testProfile(test.user || 'veteran'); return this.p; }
-    try { const raw = localStorage.getItem(KEY); this.p = merge(freshProfile(), raw ? JSON.parse(raw) : {}); }
+    try { const raw = localStorage.getItem(KEY); const o = raw ? JSON.parse(raw) : {}; if (raw && !o.mv && o.settings && o.settings.music === 0.5) o.settings.music = DEFAULT_SETTINGS.music; /* 예전 기본값 그대로면 새 기본 크기로 */ this.p = merge(freshProfile(), o); }
     catch (e) { this.broken = true; this.p = freshProfile(); }
     return this.p;
   },

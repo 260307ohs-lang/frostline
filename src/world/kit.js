@@ -5,6 +5,7 @@ const layerOf = (m) => { const i = LAYER[m]; if (i === undefined) throw new Erro
 import { clamp, clamp01, lerp, smooth, fbm, pnoise, hypot2 } from '../core/math.js';
 import { addProps } from './props2.js';
 import { addWar } from './maps/war.js';
+import { addProps3 } from './props3.js';
 const CH = 32;
 const hex = (c) => (Array.isArray(c) ? c : [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255]);
 const WHITE = [1, 1, 1];
@@ -129,6 +130,8 @@ export class Kit {
   stairs(x, y, z, L, H, W, mat = 'woodfloor', o = {}) {
     if (!this.pass) return; this.push(x, y, z, o.yaw || 0); const n = Math.max(3, Math.round(H / 0.2)), a = Math.atan2(H, L), len = Math.hypot(L, H); for (let i = 0; i < n; i++) { const sx = (L / n) * (i + 0.5), sy = (H / n) * (i + 1); if (o.solid) this.box(mat, sx, 0, 0, L / n, sy, W, { col: false, color: o.color, snow: o.snow }); else this.box(mat, sx, sy - 0.06, 0, L / n + 0.03, 0.06, W, { col: false, color: o.color, snow: o.snow }); }
     this.push(L / 2, H / 2, 0, 0, 0, a); this.solid(0, -0.14, 0, len, 0.14, W, { phys: PHYS[mat] }); if (!o.solid) for (const s of [-1, 1]) this.box('plain', 0, -0.2, s * (W / 2 - 0.03), len, 0.2, 0.06, { col: false, color: o.side || 0x3a3f45, snow: false }); this.pop();
+    // 속이 찬 돌계단은 판정도 속을 채운다. 비어 있으면 병사들이 계단 밑으로 들어가 갇힌다
+    if (o.solid) { const c = Math.max(3, Math.ceil(L / 0.5)); for (let i = 1; i < c; i++) this.solid((L * (i + 0.5)) / c, 0, 0, L / c, (H * i) / c - 0.02, W, { phys: PHYS[mat] }); }
     if (o.rail !== false) for (const s of o.rail || [-1, 1]) { for (let i = 0; i <= 4; i++) this.box('plain', (L * i) / 4, (H * i) / 4, s * (W / 2 - 0.04), 0.05, 1, 0.05, { col: false, color: o.railc || 0x2f343a, snow: false }); this.push(L / 2, H / 2 + 1, s * (W / 2 - 0.04), 0, 0, a); this.box('plain', 0, 0, 0, len, 0.06, 0.07, { color: o.railc || 0x2f343a, col: false }); this.pop(); this.push(L / 2, H / 2, s * (W / 2 - 0.04), 0, 0, a); this.solid(0, 0.1, 0, len, 0.95, 0.06, { phys: 'metal', mask: MASK.MOVE }); this.pop(); } this.pop();
   }
   rail(x0, z0, x1, z1, y, o = {}) { if (!this.pass) return; const L = hypot2(x1 - x0, z1 - z0), yaw = -Math.atan2(z1 - z0, x1 - x0), n = Math.max(1, Math.round(L / 1.6)); this.push((x0 + x1) / 2, y, (z0 + z1) / 2, yaw); const c = o.color || 0x2f343a; for (let i = 0; i <= n; i++) this.box('plain', -L / 2 + (L * i) / n, 0, 0, 0.06, 1.05, 0.06, { col: false, color: c, metal: 1 }); for (const q of [0.35, 0.7, 1.02]) this.box('plain', 0, q, 0, L, 0.05, 0.05, { col: false, color: c, metal: 1 }); this.solid(0, 0, 0, L, 1.05, 0.08, { phys: 'metal', mask: MASK.MOVE }); this.pop(); }
@@ -176,7 +179,7 @@ export class Kit {
   stove(x, y, z, yaw = 0, H = 3) { this.push(x, y, z, yaw); this.box('plain', 0, 0.16, 0, 0.8, 0.75, 0.7, { color: 0x26282b, bev: 0.04, snow: false, phys: 'metal' }); this.box('glow', 0, 0.32, 0.355, 0.42, 0.3, 0.01, { color: 0xff7a26, glow: 1, col: false, snow: false }); this.cyl('plain', 0, 0.9, -0.1, 0.09, H - 0.9, { color: 0x303235, seg: 8, col: false, snow: false }); this.box('rock', 0, 0, 0, 1.1, 0.1, 1, { col: false, snow: false }); this.lamp(0, 0.8, 0.6, 0xff8a3c, 1.1, 6); this.pop(); }
   ceilLamp(x, y, z, o = {}) { this.box('plain', x, y - 0.1, z, o.w || 1.2, 0.08, 0.22, { color: 0x4a4f54, col: false, snow: false }); this.box('glow', x, y - 0.13, z, (o.w || 1.2) - 0.08, 0.03, 0.16, { color: o.color || 0xfff1d6, glow: 1, col: false, snow: false }); this.lamp(x, y - 0.5, z, o.color || 0xffe6bd, o.p || 0.9, o.r || 8); }
 }
-addProps(Kit); addWar(Kit);
+addProps(Kit); addWar(Kit); addProps3(Kit);
 export function segDist(pts, x, z) { let b = 1e9, bi = 0; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, t = clamp01(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)), d = hypot2(x - ax - dx * t, z - az - dz * t); if (d < b) { b = d; bi = i; } } return [b, bi]; }
 import { ev, G } from '../core/g.js';
 function breakGlass(c, b, dmg) { if (c.dead) return; c.dead = true; c.glass.broken = true; ev.emit('glass', c.glass, b); void dmg; }

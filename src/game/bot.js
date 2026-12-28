@@ -27,7 +27,7 @@ export class Brain {
           const hy = e.pos.y + e.h - 0.16, cy = e.pos.y + e.h * 0.62;
           vis = !W.blocked(E.x, E.y, E.z, e.pos.x, hy, e.pos.z, MASK.SIGHT) || !W.blocked(E.x, E.y, E.z, e.pos.x, cy, e.pos.z, MASK.SIGHT);
           if (vis && G.match.combat.smokes.length && G.match.combat.smokeBlocks(E.x, E.y, E.z, e.pos.x, cy, e.pos.z)) vis = false;
-          if (vis) { const c = dot > 0.94 ? 1.5 : 0.75; m.aw += ((dt * this.sk.see * c * (now - e.lastShot < 1 ? 2.2 : 1) * (e.stance === 2 ? 0.45 : e.stance === 1 ? 0.75 : 1) * (e.speed > 3 ? 1.35 : 1)) * 26) / (4 + d) ; }
+          if (vis) { const c = dot > 0.94 ? 1.5 : 0.75; m.aw += ((dt * this.sk.see * c * (now - e.lastShot < 1 ? 2.2 : 1) * (e.stance === 2 ? 0.45 : e.stance === 1 ? 0.75 : 1) * (e.speed > 3 ? 1.35 : 1) * (e.chute ? 0.65 : 1)) * 26) / (4 + d) ; }
         }
       }
       if (!vis && e.spotted > now && G.match.spotTeam(e) !== e.team) { m.t = now; m.x = e.pos.x; m.y = e.pos.y; m.z = e.pos.z; }
@@ -49,6 +49,7 @@ export class Brain {
   think(dt) {
     const s = this.s, c = s.cmd, now = G.time, r = this.rng; c.mx = c.mz = 0; c.jump = c.reload = c.melee = c.nade = c.mode = c.slide = c.dive = c.inspect = c.spot = false; c.slot = -1; c.sprint = false; c.lean = 0; c.hold = false; c.nadePow = 1; const wasFire = c.fire; c.fire = false; c.ads = false; if (!s.alive) return;
     if (now >= this.nextSense) { const iv = 0.13; this.sense(iv); this.nextSense = now + iv; this.pick(); }
+    if (s.chute) { const q = s.chute, dx = q.tx - s.pos.x, dz = q.tz - s.pos.z, l = Math.hypot(dx, dz), o = l > 3 || !G.mode.threat ? { x: q.tx, z: q.tz } : G.mode.threat(s); if (l > 0.3) this.moveDir(dx, dz, clamp(l / 4, 0, 1)); this.goal = this.path = null; this.nextGoal = now; this.lx = this.lz = 1e6; c.stance = 0; return this._look(Math.atan2(-(o.x - s.pos.x), -(o.z - s.pos.z)), -0.3, 4, dt); }
     const W = s.wep, S = W.s, tg = this.tgt, vis = tg && tg.vis && !this.blindNow; let wy = this.aimY, wp = this.aimP * 0.9, k = this.sk.track * 0.55, st = 0;
     // 무기 관리
     if (s.slot === 0 && W.ammo === 0 && W.rl <= 0) { if (vis && tg.d < 22 && s.weps[1].ammo > 0) c.slot = 1; else c.reload = true; }
@@ -61,7 +62,7 @@ export class Brain {
       const e = tg.e, d = tg.d; s.eye(E); // 표적 지점 + 리드 + 낙차
       const tof = d / S.vel, hd = this.headAim || (e.stance === 0 && G.world.blocked(E.x, E.y, E.z, e.pos.x, e.pos.y + e.h * 0.6, e.pos.z, MASK.SIGHT)); T.x = e.pos.x + e.vel.x * tof * this.sk.lead + (hd ? e.leanOff * Math.cos(e.yaw) : 0); T.y = e.pos.y + (hd ? e.h - 0.15 : e.h * 0.66) + 4.9 * tof * tof; T.z = e.pos.z + e.vel.z * tof * this.sk.lead - (hd ? e.leanOff * Math.sin(e.yaw) : 0);
       // 조준 오차(점점 줄어듦)
-      const sg = this.sk.err * DEG * (1 + s.supp * 1.5) * (0.55 + Math.min(2, (e.speed / (d + 4)) * 3)), dec = Math.exp(-dt / (0.42 + this.sk.react * 0.8)), nz = Math.sqrt(1 - dec * dec) * sg * 0.62; this.ex = this.ex * dec + r.gauss() * nz; this.ey = this.ey * dec + r.gauss() * nz * 0.7;
+      const sg = this.sk.err * DEG * (e.chute ? 1.7 : 1) * (1 + s.supp * 1.5) * (0.55 + Math.min(2, (e.speed / (d + 4)) * 3)), dec = Math.exp(-dt / (0.42 + this.sk.react * 0.8)), nz = Math.sqrt(1 - dec * dec) * sg * 0.62; this.ex = this.ex * dec + r.gauss() * nz; this.ey = this.ey * dec + r.gauss() * nz * 0.7;
       const ty = Math.atan2(-(T.x - E.x), -(T.z - E.z)), tp = Math.atan2(T.y - E.y, hypot2(T.x - E.x, T.z - E.z)); wy = ty + this.ex; wp = tp + this.ey; k = this.sk.track;
       const off = Math.hypot(wrapPi(s.yaw + s.ky - ty) * Math.cos(tp), s.pitch + s.kp - tp), tol = Math.atan2(S.pellets > 1 ? 0.6 : 0.34, d) + (d < 12 ? 2.2 : 0.7) * DEG; const melee = d < 2.0 && r.chance(0.1);
       c.ads = (d > 8 || S.type === 'sniper' || S.type === 'dmr') && s.swap <= 0; if (S.type === 'sniper' && d < 9) c.ads = false; const adsOk = !c.ads || s.ads > 0.85; if (melee && Math.abs(off) < 0.6) c.melee = true;
@@ -100,11 +101,15 @@ export class Brain {
         if (h && now - h.t < (h.hot ? 1.8 : 1.1)) { wy = Math.atan2(-(h.x - s.pos.x), -(h.z - s.pos.z)); wp = 0; k = this.sk.track * 0.55; }
         else if (this.lookX !== undefined && !arrived) { wy = Math.atan2(-(this.lookX - s.pos.x), -(this.lookZ - s.pos.z)); wp = clamp(Math.atan2(this.lookY - s.pos.y, 6), -0.5, 0.5); if (now > this.scanT) { this.scanT = now + r.range(1.2, 3); this.scan = r.chance(0.35) ? r.range(-0.8, 0.8) : 0; } if (!c.sprint) wy += this.scan; }
         else if (arrived) { if (now > this.scanT) { this.scanT = now + r.range(0.9, 2.4); this.scan = this._openYaw(); } wy = this.scan; wp = 0; k = 3.4; st = this.aggr < 0.6 ? 1 : 0; if (now > this.nextGoal || !this.hold) { this.goal = null; this.nextGoal = Math.min(this.nextGoal, now + (this.hold || r.range(0.6, 2.2))); } }
+        const V = G.mode.mark && this.big(); if (V && W.ammo > 0 && W.rl <= 0 && !(V.tank ? 0 : S.type === 'shotgun')) { // 손이 비면 육상함이나 비행기를 쏜다
+          s.eye(E); const d = hypot2(V.x - E.x, V.z - E.z); wy = Math.atan2(-(V.x - E.x), -(V.z - E.z)); wp = Math.atan2(V.y - E.y, d); k = this.sk.track * 0.7; c.sprint = false; if (V.tank && s.nades > 0 && now > this.nadeCd && d > 8 && d < 24 && r.chance(dt * 0.6)) this.nadeAt = { x: V.x, z: V.z, p: Math.max(0.2, 0.5 * Math.asin(clamp((13 * d) / 306, 0, 1)) - 0.1), t: now + 0.25 }; else if (Math.abs(wrapPi(s.yaw + s.ky - wy)) * Math.cos(wp) + Math.abs(s.pitch + s.kp - wp) < 0.07) { if (W.fireMode === 'auto' || W.fireMode === 'burst') { if (this.restT < now) { if (this.burstT < now && !wasFire) this.burstT = now + r.range(0.25, 0.5); if (now < this.burstT) c.fire = true; else this.restT = now + r.range(0.5, 1.2); } } else if (!wasFire && now - this.lastPress > 0.45) { c.fire = true; this.lastPress = now; } }
+        }
       }
       c.stance = st; if (c.sprint) c.stance = 0; this._look(wy, wp, k, dt); return;
     }
     c.stance = st; this._look(wy, wp, k, dt);
   }
+  big() { const now = G.time; if (now > (this.bigT || 0)) { this.bigT = now + 0.45; const q = G.mode.mark(this.s); if (q) this.s.eye(E); this.bigV = q && !G.world.blocked(E.x, E.y, E.z, q.x, q.y, q.z, MASK.SIGHT) ? q : null; } return this.bigV; }
   _openYaw() { let b = this.s.yaw, bd = 0; const p = this.s.pos, W = G.world; for (let i = 0; i < 6; i++) { const y = this.rng.range(-3.14, 3.14), dx = -Math.sin(y), dz = -Math.cos(y); let d = 60; if (W.raycast(p.x, p.y + 1.4, p.z, dx, 0, dz, 60, MASK.SIGHT, _rr)) d = _rr.t; const o = G.mode.threat ? G.mode.threat(this.s) : null; if (o) { const l = hypot2(o.x - p.x, o.z - p.z) || 1; d *= 1 + 0.8 * ((dx * (o.x - p.x) + dz * (o.z - p.z)) / l); } if (d > bd) { bd = d; b = y; } } return b; }
   _look(wy, wp, k, dt) {
     const s = this.s, mt = this.sk.turn * DEG * dt, a = 1 - Math.exp(-k * dt); this.aimY = wy; this.aimP = wp; s.cmd.yaw = s.yaw + clamp(wrapPi(wy - s.yaw) * a, -mt, mt); s.cmd.pitch = s.pitch + clamp((wp - s.pitch) * a, -mt, mt);

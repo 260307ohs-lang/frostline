@@ -53,7 +53,7 @@ export class Match {
     for (const [k, b] of cand) { if (k < 0) continue; const x = N.px(k), y = N.Y[k], z = N.pz(k); let md = 1e9, see = 0; for (const e of en) { const d = hypot2(e.pos.x - x, e.pos.z - z); if (d < md) md = d; if (d < 60 && !G.world.blocked(e.pos.x, e.pos.y + 1.5, e.pos.z, x, y + 1.3, z, MASK.SIGHT)) see++; } let v = b + Math.min(45, md) - see * 26 + r.next() * 6; if (md < 14) v -= 50; for (const f of fr) if (hypot2(f.pos.x - x, f.pos.z - z) < 1.2) v -= 15; if (v > bs) { bs = v; best = k; } }
     if (best < 0) best = N.random(r); const p = N.pos(best); let yaw = Math.atan2(p.x, p.z); if (en.length) { let nx = 0, nz = 0; for (const e of en) { nx += e.pos.x; nz += e.pos.z; } nx /= en.length; nz /= en.length; yaw = Math.atan2(-(nx - p.x), -(nz - p.z)); } p.yaw = wrapPi(yaw); return p;
   }
-  place(s, opt) { const p = (this.mode.spot && this.mode.spot(s, opt)) || this.spawnSpot(s, opt); if (this.mode.onSpawn) this.mode.onSpawn(s); s.spawn(p.x, p.y + 0.02, p.z, p.yaw); if (s.brain) s.brain.onSpawn(); if (this.mode.spawned) this.mode.spawned(s); }
+  place(s, opt) { const p = (this.mode.spot && this.mode.spot(s, opt)) || this.spawnSpot(s, opt); if (this.mode.onSpawn) this.mode.onSpawn(s); s.spawn(p.x, p.y + 0.02, p.z, p.yaw); if (p.jump) s.jump(p.jump); if (s.brain) s.brain.onSpawn(); if (this.mode.spawned) this.mode.spawned(s); }
   spawnBot(s) { s.equip(this.mode.gear ? this.mode.gear(s) : s.loadout); this.place(s); }
   spawnPlayer(lo, opt) { const s = G.player; this.lo = lo; s.equip(this.mode.gear ? this.mode.gear(s) : lo); s.cls = lo.cls || 'assault'; this.place(s, opt); return s; }
   // ── 피해 / 처치 ──

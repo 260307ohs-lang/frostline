@@ -7,7 +7,7 @@ export class Brief {
   start() {
     const M = G.mode, I = M.info, atk = M.atk === 0; this.M = M; this.on = true; this.t = 0; this.k = -1; this.L = atk ? I.A.a : I.A.d; this.end = T0 + this.L.length * LINE + 0.7; this.app.ss.state = 'brief'; this.app.menu.hide(); document.body.dataset.screen = 'brief'; const tc = this.app.touch.on;
     this.el.innerHTML = `<div class="bt"><p>제${I.act + 1}막 · ${esc(G.map.name)}</p><h1>${esc(I.op.name)}</h1><span class="${atk ? 'a' : 'd'}">${atk ? '공격' : '방어'} · ${atk ? '아군' : '적'} 대대 ${M.bats}개</span></div><i class="up"></i><i class="dn"></i><p class="bl"></p><ol>${M.S.map((s) => `<li><b>${s.i + 1}</b>${esc(s.n)}</li>`).join('')}</ol><button>${tc ? '화면을 누르면 건너뜁니다' : `${keyName('Space')} 건너뛰기`}</button>`;
-    this.li = [...this.el.querySelectorAll('li')]; this.bl = this.el.querySelector('.bl'); this.el.className = 'on t'; this.app.au.epic('brief', { again: true });
+    this.li = [...this.el.querySelectorAll('li')]; this.bl = this.el.querySelector('.bl'); this.el.className = 'on t'; this.app.au.epic('brief', { again: true, set: I.op.mus });
   }
   skip() { if (!this.on) return; this.close(); this.app.menu.deploy(); }
   close() { if (!this.on) return; this.on = false; this.el.className = ''; if (this.app.ss.state === 'brief') this.app.ss.state = 'deploy'; this.app.ss.dcI = 0; this.app.R.fx.fade = 1; }
