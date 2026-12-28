@@ -6,8 +6,9 @@ import { MASK } from '../engine/physics.js';
 import { Soldier } from './soldier.js';
 import { Brain, SKILL } from './bot.js';
 import { Combat } from './combat.js';
+import { Flares } from './forces.js';
 import { ALL_MODES as MODES } from './modes.js';
-import { CLASSES, WEAPONS, SECONDARY, ATTACH, ATT_SLOTS, attAllowed } from './weapons.js';
+import { CLASSES, WEAPONS, SIDEARMS, ATTACH, ATT_SLOTS, attAllowed } from './weapons.js';
 export const TEAM = [{ name: '프로스트', color: '#58c4ff', short: 'FROST' }, { name: '엠버', color: '#ff8a3d', short: 'EMBER' }];
 const NAMES = ['북풍', '눈보라', '설표', '흰여우', '고드름', '백야', '서리꽃', '함박눈', '진눈깨비', '빙하', '한파', '설원늑대', '칼바람', '눈사태', '순록', '흑곰', '동장군', '얼음송곳', '화톳불', '불씨', '숯댕이', '군고구마', '핫팩', '호빵', '난로', '모닥불', '귤껍질', '붕어빵', '털장갑', '목도리', '썰매개', '부엉이', '삭풍', '상고대', '눈송이', '폭설', '성에', '눈꽃', '한겨울', '눈사람', '얼음장', '두루미', '스라소니', '눈토끼', '시베리아', '알래스카', '장작', '연탄', '아랫목', '군밤', '어묵탕', '손난로', '벽난로', '솜이불', '귀마개', '방한화'];
 const BLADES = ['knife', 'knife', 'knife', 'bayonet', 'bayonet', 'iceaxe', 'candy', 'kukri', 'karambit', 'shovel', 'hockey', 'icicle', 'hwando', 'fireaxe'];
@@ -22,11 +23,11 @@ export class Match {
       if (pl) { G.player = s; s.isBot = false; } else { s.isBot = true; s.rank = r.int(1, 45); s.brain = new Brain(s, sk, r.fork('brain')); s.loadout = this.botLoadout(s, r, i); s.cls = s.loadout.cls; }
       G.soldiers.push(s); id++;
     }
-    this.mode.start(); if (this.mode.setup) this.mode.setup(); this.queue = G.soldiers.filter((s) => !s.isPlayer && !(this.mode.bench && this.mode.bench(s))).map((s) => ({ s, t: 0.02 * s.idx }));
+    this.flares = new Flares(this); this.mode.start(); if (this.mode.setup) this.mode.setup(); this.queue = G.soldiers.filter((s) => !s.isPlayer && !(this.mode.bench && this.mode.bench(s))).map((s) => ({ s, t: 0.02 * s.idx }));
   }
   botLoadout(s, r, i) {
     const cls = ['assault', 'scout', 'assault', 'support', 'recon', 'assault', 'scout', 'support'][i % 8], prim = r.pick(CLASSES[cls].prim), W = WEAPONS[prim], att = {}; for (const sl of ATT_SLOTS) if (r.chance(0.5)) { const c = Object.keys(ATTACH[sl]).filter((a) => attAllowed(W, sl, a) && a !== 'ext' && !(sl === 'optic' && W.sight && a !== 'acog')); att[sl] = r.pick(c); }
-    return { cls, primary: prim, secondary: r.pick(SECONDARY), melee: r.pick(BLADES), grenade: r.pick(['frag', 'frag', 'frag', 'smoke', 'flash']), att: { [prim]: att }, camo: { [prim]: r.pick(['none', 'none', 'none', 'winter', 'birch']) } };
+    return { cls, primary: prim, secondary: r.pick(SIDEARMS), melee: r.pick(BLADES), grenade: r.pick(['frag', 'frag', 'frag', 'smoke', 'flash']), att: { [prim]: att }, camo: { [prim]: r.pick(['none', 'none', 'none', 'winter', 'birch']) } };
   }
   enemy(a, b) { return a.team !== b.team; }
   add(t, n) { if (this.over) return; this.score[t] = Math.min(this.limit, this.score[t] + n); if (this.score[t] >= this.limit) this.end(t); }
@@ -40,7 +41,7 @@ export class Match {
     for (const s of S) if (s.alive) { s.step(dt); if (s.pos.y < -30) this.damage(s, 999, null, { part: 1, wep: 'fall' }); }
     // 병사끼리 겹치지 않게
     for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) { const a = S[i], b = S[j]; if (!a.alive || !b.alive) continue; const dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z, d2 = dx * dx + dz * dz; if (d2 < 0.36 && d2 > 1e-6 && Math.abs(a.pos.y - b.pos.y) < 1.4) { const d = Math.sqrt(d2), p = ((0.6 - d) * 0.5 * Math.min(1, dt * 10)) / d; a.pos.x += dx * p; a.pos.z += dz * p; b.pos.x -= dx * p; b.pos.z -= dz * p; } }
-    this.combat.step(dt); if (!this.over) this.mode.step(dt); this.pickups(dt);
+    this.combat.step(dt); this.flares.step(dt); if (!this.over) this.mode.step(dt); this.pickups(dt);
   }
   // 쓰러진 병사가 남긴 탄약
   pickups(dt) { const D = this.drops; this.pkT = (this.pkT || 0) - dt; if (this.pkT > 0) return; this.pkT = 0.1; for (let i = D.length - 1; i >= 0; i--) { const d = D[i]; if (G.time > d.t) { D.splice(i, 1); continue; } for (const s of G.soldiers) { if (!s.alive || hypot2(s.pos.x - d.x, s.pos.z - d.z) > 1.25 || Math.abs(s.pos.y - d.y) > 1.6) continue; const W = s.weps[0], S = W.s; if (W.res >= S.res) continue; const n = Math.min(S.res - W.res, S.shell ? 6 : Math.ceil(S.mag * 0.8)); W.res += n; if (s.nades < s.nadeDef.count && this.rng.chance(0.3)) s.nades++; ev.emit('pickup', s, n); D.splice(i, 1); break; } } }
@@ -58,7 +59,7 @@ export class Match {
   spawnPlayer(lo, opt) { const s = G.player; this.lo = lo; s.equip(this.mode.gear ? this.mode.gear(s) : lo); s.cls = lo.cls || 'assault'; this.place(s, opt); return s; }
   // ── 피해 / 처치 ──
   damage(v, amt, src, info) {
-    if (!v.alive || this.over || amt <= 0 || (G.cine && v.isPlayer) || (G.test && G.test.god && v.isPlayer)) return; if (G.time - v.spawnT < 1.2 && src && G.time - v.lastShot > 5) amt *= 0.25;
+    if (!v.alive || this.over || amt <= 0 || (G.cine && v.isPlayer) || (G.test && G.test.god && v.isPlayer)) return; if (G.time - v.spawnT < 1.2 && src && G.time - v.lastShot > 5) amt *= 0.25; if (v.suit && this.mode.armor) amt *= this.mode.armor(v, info || {});
     v.hp -= amt; v.lastHurt = G.time; if (src && src !== v) { v.dmgFrom.set(src.id, (v.dmgFrom.get(src.id) || 0) + amt); if (v.brain) v.brain.onHurt(src); } ev.emit('hurt', v, amt, src, info); if (src && src !== v) ev.emit('hit', src, v, amt, info, v.hp <= 0); if (v.hp <= 0) this.kill(v, src, info);
   }
   kill(v, k, info) {

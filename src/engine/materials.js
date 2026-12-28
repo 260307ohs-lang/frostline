@@ -4,7 +4,7 @@ import { LAYER } from '../world/layers.js';
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const U = {
   tAlb: { value: null }, tNrm: { value: null }, tVol: { value: null }, tOcc: { value: null }, volOrg: { value: v3() }, volSize: { value: v3(1, 1, 1) }, volOn: { value: 0 }, occHalf: { value: 100 },
-  fogCol: { value: new THREE.Color(0.8, 0.86, 0.9) }, fogSun: { value: new THREE.Color(1, 0.9, 0.8) }, fogD: { value: 0.008 }, sunDir: { value: v3(0.5, 0.5, 0.5) }, uTime: { value: 0 }, snowK: { value: 1 }, wind: { value: new THREE.Vector2(1, 0.3) }, lampK: { value: 5 }, sparkle: { value: 1 },
+  fogCol: { value: new THREE.Color(0.8, 0.86, 0.9) }, fogSun: { value: new THREE.Color(1, 0.9, 0.8) }, fogD: { value: 0.008 }, sunDir: { value: v3(0.5, 0.5, 0.5) }, uTime: { value: 0 }, snowK: { value: 1 }, wind: { value: new THREE.Vector2(1, 0.3) }, lampK: { value: 5 }, sparkle: { value: 1 }, flareP: { value: new THREE.Vector4(0, 0, 0, 0) }, flareC: { value: new THREE.Vector4(0, 0, 0, 1) },
 };
 const PARS_V = `
 varying vec3 vWP; varying vec3 vWN;
@@ -23,7 +23,7 @@ vec3 applyFog(vec3 c, vec3 wp){ vec3 v = wp - cameraPosition; float d = length(v
 `;
 const PARS_F = `
 varying vec3 vWP; varying vec3 vWN;
-uniform highp sampler3D tVol; uniform vec3 volOrg; uniform vec3 volSize; uniform float volOn; uniform float lampK; uniform float uTime;
+uniform highp sampler3D tVol; uniform vec3 volOrg; uniform vec3 volSize; uniform float volOn; uniform float lampK; uniform float uTime; uniform vec4 flareP; uniform vec4 flareC;
 ${FOG_GLSL}
 vec4 lightVol(vec3 p, vec3 n){ vec3 q = (p + n * 0.75 - volOrg) / volSize; vec4 v = texture(tVol, clamp(q, 0.0, 1.0)); vec2 e = smoothstep(vec2(0.0), vec2(0.03), q.xz) * smoothstep(vec2(1.0), vec2(0.97), q.xz); float k = e.x * e.y * volOn; return mix(vec4(0.0, 0.0, 0.0, 1.0), v, k); }
 vec3 perturbW(vec3 N, vec3 P, vec2 uv, vec2 nm){ vec3 dp1 = dFdx(P), dp2 = dFdy(P); vec2 d1 = dFdx(uv), d2 = dFdy(uv); vec3 a = cross(dp2, N), b = cross(N, dp1); vec3 T = a * d1.x + b * d2.x, B = a * d1.y + b * d2.y; float iv = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-14); return normalize(T * iv * nm.x + B * iv * nm.y + N * sqrt(max(0.05, 1.0 - dot(nm, nm)))); }
@@ -32,7 +32,7 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
 `;
 const LIGHT_END = `
 #include <lights_fragment_end>
-{ vec4 lv = lightVol(vWP, normalize(vWN)); reflectedLight.indirectDiffuse *= lv.a; reflectedLight.indirectSpecular *= mix(0.12, 1.0, lv.a); vec3 lamp = lv.rgb * lv.rgb * lampK; reflectedLight.indirectDiffuse += lamp * material.diffuseContribution; reflectedLight.indirectSpecular += lamp * material.specularColorBlended * (1.0 - material.roughness) * 0.8; }
+{ vec4 lv = lightVol(vWP, normalize(vWN)); reflectedLight.indirectDiffuse *= lv.a; reflectedLight.indirectSpecular *= mix(0.12, 1.0, lv.a); if (flareP.w > 0.5) { /* 조명탄 아래만 환하다 */ vec3 fd = vWP - flareP.xyz; float fa = min(1.0, 3.0 / (1.0 + dot(fd, fd) / 950.0)), fm = mix(flareC.w, 1.0, fa); reflectedLight.directDiffuse *= fm; reflectedLight.directSpecular *= fm; reflectedLight.indirectDiffuse += flareC.rgb * fa * lv.a * material.diffuseContribution; } vec3 lamp = lv.rgb * lv.rgb * lampK; reflectedLight.indirectDiffuse += lamp * material.diffuseContribution; reflectedLight.indirectSpecular += lamp * material.specularColorBlended * (1.0 - material.roughness) * 0.8; }
 `;
 const LIGHT_VM = `
 #include <lights_fragment_end>

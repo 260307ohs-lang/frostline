@@ -16,7 +16,7 @@ export class Combat {
     for (let i = this.smokes.length - 1; i >= 0; i--) if (G.time > this.smokes[i].end) this.smokes.splice(i, 1);
   }
   _stepB(b, dt) {
-    b.life += dt; if (b.life > 2.2) return false; b.vy -= GB * dt; let sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz), left = sp * dt, guard = 0; const dx = b.vx / sp, dy = b.vy / sp, dz = b.vz / sp; b.fresh = false;
+    b.life += dt; const X = b.S.boom, FL = b.S.flare; if (b.life > (X ? 3.4 : 2.2)) { if (X) this._burst(b, b.x, b.y, b.z); return false; } if (FL && b.life > 0.85 && b.vy > 6) { this.m.flares.air(b.s.team, b.x, b.y, b.z, b.s); return false; } b.vy -= GB * (b.S.grav === undefined ? 1 : b.S.grav) * dt; let sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz), left = sp * dt, guard = 0; const dx = b.vx / sp, dy = b.vy / sp, dz = b.vz / sp; b.fresh = false;
     while (left > 0.001 && guard++ < 8) {
       const hit = G.world.raycast(b.x, b.y, b.z, dx, dy, dz, left, MASK.BULLET, rh); let best = rh.t, tgt = null, part = 1;
       for (const s of G.soldiers) {
@@ -25,16 +25,17 @@ export class Combat {
           const px = s.pos.x - b.x, py = s.pos.y + s.eyeH - b.y, pz = s.pos.z - b.z, t = px * dx + py * dy + pz * dz; if (t > 0 && t < best) { const ex = px - dx * t, ey = py - dy * t, ez = pz - dz * t, q = ex * ex + ey * ey + ez * ez; if (q < 3.2) { b.near |= 1 << s.id; s.supp = Math.min(1.6, s.supp + (0.22 * (1.8 - Math.sqrt(q))) / 1.8 * (b.S.pellets > 1 ? 0.4 : 1.2)); ev.emit('whiz', s, b, b.x + dx * t, b.y + dy * t, b.z + dz * t); if (s.brain) s.brain.onShotAt(b.s); } }
         }
       }
-      const O = this.m.mode; if (O.tank && O.tank.shot(b, dx, dy, dz, best)) return false;
+      const O = this.m.mode; if (O.armorShot && O.armorShot(b, dx, dy, dz, best)) { if (X) this._burst(b, b.x + dx * (O.hitT - 0.1), b.y + dy * (O.hitT - 0.1), b.z + dz * (O.hitT - 0.1)); return false; }
       if (tgt) {
         const d = b.dist + best, S = b.S; let dmg = this.dmgAt(S, d) * (part === 0 ? S.head : part === 2 ? S.limb : 1) * b.s.mod.dmg; if (b.wall) dmg *= clamp01(0.35 + (b.pen / S.pen) * 0.65);
         const hx = b.x + dx * best, hy = b.y + dy * best, hz = b.z + dz * best; b.s.stHits = (b.s.stHits || 0) + 1; ev.emit('hitBody', b.s, tgt, { x: hx, y: hy, z: hz, dx, dy, dz, part, dmg });
-        this.m.damage(tgt, dmg, b.s, { part, wep: b.W.id, dist: d, dx, dy, dz, wall: b.wall }); return false;
+        this.m.damage(tgt, dmg, b.s, { part, wep: b.W.id, dist: d, dx, dy, dz, wall: b.wall }); if (X) this._burst(b, hx - dx * 0.2, hy, hz - dz * 0.2); else if (FL) this.m.flares.ground(b.s.team, hx, hy - 0.5, hz, b.s); return false;
       }
-      if ((O.air && O.hitAir(b, dx, dy, dz, best)) || (O.plane && O.hitPlane(b, dx, dy, dz, best)) || (O.wing && O.wing.shot(b, dx, dy, dz, best))) return false;
+      if ((O.air && O.hitAir(b, dx, dy, dz, best)) || (O.plane && O.hitPlane(b, dx, dy, dz, best)) || (O.wing && O.wing.shot(b, dx, dy, dz, best))) { if (X) this._burst(b, b.x + dx * best, b.y + dy * best, b.z + dz * best); return false; }
       if (!hit) { b.x += dx * left; b.y += dy * left; b.z += dz * left; b.dist += left; break; }
       const c = rh.col, t = rh.t; b.x += dx * t; b.y += dy * t; b.z += dz * t; b.dist += t; left -= t;
       ev.emit('impact', b, { x: b.x, y: b.y, z: b.z, nx: rh.nx, ny: rh.ny, nz: rh.nz, fx: c ? c.mat.fx : G.world.surfMat(b.x, b.z).fx, col: c, dx, dy, dz });
+      if (X) { this._burst(b, b.x + rh.nx * 0.15, b.y + rh.ny * 0.15, b.z + rh.nz * 0.15); return false; } if (FL) { this.m.flares.ground(b.s.team, b.x + rh.nx * 0.1, b.y + rh.ny * 0.1, b.z + rh.nz * 0.1, b.s); return false; }
       if (!c) return false;
       if (c.onHit) c.onHit(c, b, this.dmgAt(b.S, b.dist));
       const th = Math.max(0.01, rh.exit - t), need = th * c.mat.pen; if (need > b.pen || c.nopen) return false;
@@ -43,6 +44,8 @@ export class Combat {
     }
     return Math.abs(b.x) < G.world.half && Math.abs(b.z) < G.world.half && b.y > -40;
   }
+  // 로켓과 유탄: 부딪힌 자리에서 터진다. 쏘자마자 코앞에서 터지지는 않는다
+  _burst(b, x, y, z) { const X = b.S.boom; if (b.dist < 3.5 && b.life < 0.12 && !b.s.support) return; this.explode(x, y, z, X.r, X.dmg * b.s.mod.dmg, b.s, X.wep); }
   throwNade(s, pow = 1) {
     const D = s.nadeDef, o = s.eye({}), d = s.aimDir({}), v = (D.impact ? 23 : 17.5) * pow, n = { D, s, x: o.x + d.x * 0.3, y: o.y - 0.08, z: o.z + d.z * 0.3, vx: d.x * v + s.vel.x * 0.5, vy: d.y * v + 2.2, vz: d.z * v + s.vel.z * 0.5, t: D.fuse, rest: false, id: ++this.bid, rx: 0 };
     this.nades.push(n); ev.emit('nadeThrow', n); return n;
@@ -71,7 +74,7 @@ export class Combat {
       let k = 1 - d / r; k = k * (2 - k); if (G.world.blocked(x, y + 0.25, z, cx, cy, cz, MASK.BULLET) && G.world.blocked(x, y + 0.25, z, cx, s.pos.y + s.eyeH, cz, MASK.BULLET)) k *= hv ? 0.34 : 0.12;
       if (k > 0.03) { const l = d || 1; s.vel.x += ((cx - x) / l) * k * 5; s.vel.z += ((cz - z) / l) * k * 5; s.supp = Math.min(1.6, s.supp + k); this.m.damage(s, dmg * k, src, { part: 1, wep, dx: (cx - x) / l, dy: 0.6, dz: (cz - z) / l, boom: k, dist: src ? Math.hypot(src.pos.x - cx, src.pos.z - cz) : 0 }); }
     }
-    if (this.m.mode.tank) this.m.mode.tank.boom(x, y, z, r, dmg, src);
+    if (this.m.mode.armorBoom) this.m.mode.armorBoom(x, y, z, r, dmg, src);
     // 주변의 부서지는 물체
     for (const c of G.world.gather(x, z, r * 0.7, y - r * 0.7, y + r * 0.7, MASK.ALL).slice()) if (c.onHit && !c.dead) c.onHit(c, { s: src, boom: true }, 200);
   }

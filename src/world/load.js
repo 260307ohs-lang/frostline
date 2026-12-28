@@ -20,12 +20,13 @@ import coast from './maps/coast.js';
 import dam from './maps/dam.js';
 import airbase from './maps/airbase.js';
 import capital from './maps/capital.js';
-export const MAPS = { station, village, railyard, xmas, harbor, city, mall, resort, glacier, fest, front, citadel, coast, dam, airbase, capital };
+import night from './maps/night.js';
+export const MAPS = { station, village, railyard, xmas, harbor, city, mall, resort, glacier, fest, front, citadel, coast, dam, airbase, capital, night };
 // 오퍼레이션에서만 쓰는 대형 맵(op: true)은 다른 모드의 목록에 넣지 않는다
 export const mapList = (op) => Object.values(MAPS).filter((m) => op || !m.op);
 export const STEP = 1;
 export async function loadMap(id, seed, onP = () => {}) {
-  const def = MAPS[id] || MAPS.station, w = new World(def.half + 8), tm = {}; let t = now(); const lap = (n) => { tm[n] = Math.round(now() - t); t = now(); };
+  const def = MAPS[id] || MAPS.village, w = new World(def.half + 8), tm = {}; let t = now(); const lap = (n) => { tm[n] = Math.round(now() - t); t = now(); };
   const mk = () => new Kit(w, new Rng(seed + '/' + def.id), def); const k = mk(); G.world = w; G.map = def;
   k.begin(0); def.build(k); await onP(0.08, '지형 다지는 중');
   const N = Math.round((def.half * 2) / STEP) + 1, H = new Float32Array(N * N), S = new Float32Array(N * N * 4); let mx = -1e9;

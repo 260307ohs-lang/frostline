@@ -24,6 +24,8 @@ export class Soldier {
     this.weps = [new WeaponState(lo.primary, lo.att && lo.att[lo.primary], lo.camo && lo.camo[lo.primary]), new WeaponState(lo.secondary, lo.att && lo.att[lo.secondary], lo.camo && lo.camo[lo.secondary])];
     this.melee = MELEE[lo.melee] || MELEE.knife; this.nadeDef = NADES[lo.grenade] || NADES.frag; this.nades = this.nadeDef.count; this.slot = 0;
   }
+  // 들고 있던 무기 한 자리를 바꾼다(보급 상자)
+  arm(slot, id) { this.weps[slot] = new WeaponState(id); if (this.slot === slot) { this.swap = 0.45; this.ads = 0; } ev.emit('armed', this, id); }
   spawn(x, y, z, yaw) { this.reset(); this.pos.x = x; this.pos.y = y; this.pos.z = z; this.yaw = this.cmd.yaw = yaw; this.pitch = this.cmd.pitch = 0; this.hp = this.maxHp; this.alive = true; this.spawnT = G.time; this.swap = 0.45; ev.emit('spawn', this); }
   get wep() { return this.weps[this.slot]; }
   eye(o) { const s = this.leanOff * 1; const c = Math.cos(this.yaw), n = Math.sin(this.yaw); o.x = this.pos.x + c * s; o.y = this.pos.y + this.eyeH + this.stepS - Math.abs(this.lean) * 0.05; o.z = this.pos.z - n * s; return o; }
@@ -41,11 +43,11 @@ export class Soldier {
   // 총알 선분과 신체 판정. part: 0 머리 1 몸통 2 다리
   hitTest(ox, oy, oz, dx, dy, dz, max) {
     const px = this.pos.x - ox, py = this.pos.y + 0.9 - oy, pz = this.pos.z - oz, t = clamp(px * dx + py * dy + pz * dz, 0, max);
-    const ex = px - dx * t, ey = py - dy * t, ez = pz - dz * t; if (ex * ex + ey * ey + ez * ez > 3.2) return null;
-    const B = this.body(_B); let best = null, bt = max;
-    const h = raySphere(ox, oy, oz, dx, dy, dz, B[0], B[1], B[2], 0.175); if (h >= 0 && h < bt) { bt = h; best = 0; }
-    const a = rayCaps(ox, oy, oz, dx, dy, dz, B[3], B[4], B[5], B[6], B[7], B[8], 0.27); if (a >= 0 && a < bt - (best === 0 ? 0.12 : 0)) { bt = a; best = 1; }
-    const l = rayCaps(ox, oy, oz, dx, dy, dz, B[6], B[7], B[8], B[9], B[10], B[11], 0.2); if (l >= 0 && l < bt) { bt = l; best = 2; }
+    const ex = px - dx * t, ey = py - dy * t, ez = pz - dz * t, G1 = this.big || 1, K = G1 > 1 ? 1.32 : 1; if (ex * ex + ey * ey + ez * ez > 3.2 * G1) return null;
+    const B = this.body(_B); if (G1 > 1) for (let i = 0; i < 12; i += 3) { B[i] = this.pos.x + (B[i] - this.pos.x) * G1; B[i + 1] = this.pos.y + (B[i + 1] - this.pos.y) * G1; B[i + 2] = this.pos.z + (B[i + 2] - this.pos.z) * G1; } let best = null, bt = max;
+    const h = raySphere(ox, oy, oz, dx, dy, dz, B[0], B[1], B[2], 0.175 * K); if (h >= 0 && h < bt) { bt = h; best = 0; }
+    const a = rayCaps(ox, oy, oz, dx, dy, dz, B[3], B[4], B[5], B[6], B[7], B[8], 0.27 * K); if (a >= 0 && a < bt - (best === 0 ? 0.12 : 0)) { bt = a; best = 1; }
+    const l = rayCaps(ox, oy, oz, dx, dy, dz, B[6], B[7], B[8], B[9], B[10], B[11], 0.2 * K); if (l >= 0 && l < bt) { bt = l; best = 2; }
     if (best === null) return null; _H.t = bt; _H.part = best; return _H;
   }
   step(dt) {
@@ -58,7 +60,7 @@ export class Soldier {
     if (this.chute) return this._fall(dt);
     // 자세
     let st = c.stance; const moving = Math.abs(c.mx) + Math.abs(c.mz) > 0.1;
-    if (c.slide && this.grounded && this.slideT <= 0 && this.speed > 4.6 && this.stance === 0) { this.slideT = 1.15; const s = Math.max(this.speed, 5) , k = Math.min(9.2, s + 2.6) / s; v.x *= k; v.z *= k; ev.emit('slide', this); }
+    if (this.suit) { c.slide = c.dive = false; if (this.isBot) c.sprint = false; } if (c.slide && this.grounded && this.slideT <= 0 && this.speed > 4.6 && this.stance === 0) { this.slideT = 1.15; const s = Math.max(this.speed, 5) , k = Math.min(9.2, s + 2.6) / s; v.x *= k; v.z *= k; ev.emit('slide', this); }
     if (c.dive && this.grounded && this.speed > 4.6 && this.stance !== 2) { const s = this.speed, k = 8 / s; v.x *= k; v.z *= k; v.y = 3.1; this.grounded = false; this.air = 0.01; st = 2; ev.emit('dive', this); }
     if (this.slideT > 0) { this.slideT -= dt; st = 1; if (this.speed < 2.6 || !this.grounded) this.slideT = 0; }
     if (st < this.stance && w.overlap(p.x, p.y + 0.06, p.z, H[st] - 0.06, R - 0.04)) st = this.stance; // 머리 위가 막혀 있으면 못 일어남
@@ -146,7 +148,7 @@ export class Soldier {
     if (W.rl > 0) {
       W.rl -= dt * this.mod.rl;
       if (S.shell) { if (W.rl <= 0) { W.ammo++; W.res--; ev.emit('shell', this); if (W.ammo < S.mag && W.res > 0 && !c.fire) W.rl = W.rlDur = S.rl; else ev.emit('reloadEnd', this); } }
-      else if (W.rl <= 0) { const n = Math.min(S.mag + (W.rlEmpty || S.type === 'revolver' || S.mag === 2 || (S.type === 'lmg' && S.modes.length === 1) ? 0 : 1) - W.ammo, W.res); W.ammo += n; W.res -= n; ev.emit('reloadEnd', this); }
+      else if (W.rl <= 0) { const n = Math.min(S.mag + (W.rlEmpty || S.type === 'revolver' || S.type === 'launcher' || S.mag === 2 || (S.type === 'lmg' && S.modes.length === 1) ? 0 : 1) - W.ammo, W.res); W.ammo += n; W.res -= n; ev.emit('reloadEnd', this); }
     } else if ((qR || (W.ammo === 0 && c.fire && !W.trig)) && W.ammo < S.mag && W.res > 0 && !busy && W.bolt <= 0) { B.r = 0; this.startReload(); }
     // 발사
     const trig = c.fire, press = trig && !W.trig; const mode = W.fireMode;
@@ -154,7 +156,7 @@ export class Soldier {
     let want = false; if (mode === 'auto') want = trig; else if (mode === 'burst') { if (press && W.burst <= 0) W.burst = 3; want = W.burst > 0; } else want = press || (trig && W.buf);
     if (press && W.next > G.time && W.next - G.time < 0.12) W.buf = true;
     if (want && S.shell && W.rl > 0 && W.ammo > 0) { W.rl = 0; W.next = Math.max(W.next, G.time + 0.18); ev.emit('reloadEnd', this); }
-    W.trig = trig;
+    W.trig = trig; if (S.spin) { W.sp = clamp01((W.sp || 0) + (trig || this.ads > 0.5 ? dt / S.spin : -dt / 0.9)); if (W.sp < 0.95) want = false; } // 미니건은 총열이 돌아야 나간다
     if (want && !busy && this.sprintF < 0.35 && W.rl <= 0 && W.bolt <= 0 && G.time >= W.next) {
       if (W.ammo > 0) { W.buf = false; this.inspectT = 0; this._fire(W, S); if (W.burst > 0) W.burst--; } else W.burst = 0;
     }

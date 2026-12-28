@@ -26,6 +26,14 @@ export class Renderer {
   setQuality(q) { this.qname = q; this.q = QUALITY[q]; const s = this.sun.shadow; if (s.mapSize.x !== this.q.shadow) { s.mapSize.set(this.q.shadow, this.q.shadow); if (s.map) { s.map.dispose(); s.map = null; } } s.camera.far = this.q.sfar; this.size(true); }
   theme(sky) {
     const d = new THREE.Vector3(...sky.sun).normalize(); this.sun.position.copy(d).multiplyScalar(10); this.sun.color.set(sky.sunColor); this.sun.intensity = sky.sunI; this.hemi.color.set(sky.hemiS); this.hemi.groundColor.set(sky.hemiG); this.hemi.intensity = sky.amb; this.vsun.position.copy(d); this.vsun.color.copy(this.sun.color); this.vsun.intensity = sky.sunI; this.vhemi.color.copy(this.hemi.color); this.vhemi.groundColor.copy(this.hemi.groundColor); this.vhemi.intensity = sky.amb; this.expo = sky.expo || 1; const c = this.mComp.uniforms; c.lift.value.set(...(sky.lift || [0, 0, 0])); c.gain.value.set(...(sky.gain || [1, 1, 1])); c.sat.value = sky.sat || 1.05; c.contrast.value = sky.contrast || 1.06; c.rayCol.value.set(sky.sunColor); this.rayI = sky.rays === undefined ? 0.5 : sky.rays; this.night = !!sky.moon;
+    this.th = { d, c: this.sun.color.clone(), I: sky.sunI, a: sky.amb, f: U.fogCol.value.clone() }; this.litDir = d.clone(); U.flareP.value.w = 0; U.flareC.value.set(0, 0, 0, 1);
+  }
+  // 조명탄이 (x, y, z) 에 준 밝기 0~1. 셰이더와 같은 식
+  flareAt(x, y, z) { const p = U.flareP.value; return p.w ? Math.min(1, 3 / (1 + ((x - p.x) ** 2 + (y - p.y) ** 2 + (z - p.z) ** 2) / 950)) : 0; }
+  // 밤: 조명탄이 타는 동안 달 대신 조명탄이 빛과 그림자를 만든다. L = { x, y, z, k 0~1, col } 또는 null
+  lightFlare(L) {
+    const T = this.th, p = U.flareP.value, c = U.flareC.value; if (!T) return; const S = this.sun, V = this.vsun, I = L ? L.k * FLARE_I : 0; if (I < T.I * 0.6) { if (!p.w) return; p.w = 0; c.set(0, 0, 0, 1); this.litDir.copy(T.d); S.position.copy(T.d).multiplyScalar(10); S.color.copy(T.c); S.intensity = T.I; V.position.copy(T.d); V.color.copy(T.c); V.intensity = T.I; this.vhemi.intensity = T.a; U.fogCol.value.copy(T.f); return; }
+    const q = this.cam.position, k = L.k, J = Math.max(T.I, I); p.set(L.x, L.y, L.z, 1); this.litDir.set(L.x - q.x, Math.max(9, L.y - q.y), L.z - q.z).normalize(); S.position.copy(this.litDir).multiplyScalar(10); _c.setRGB(...L.col); S.color.copy(T.c).lerp(_c, clamp(I / J, 0, 1)); S.intensity = J; c.set(L.col[0] * k * 0.2, L.col[1] * k * 0.2, L.col[2] * k * 0.2, T.I / J); const a = this.flareAt(q.x, q.y, q.z); V.position.copy(this.litDir); V.color.copy(S.color); V.intensity = J * (T.I / J + (1 - T.I / J) * a); this.vhemi.intensity = T.a + k * a * 0.5; U.fogCol.value.setRGB(T.f.r + L.col[0] * k * a * 0.045, T.f.g + L.col[1] * k * a * 0.045, T.f.b + L.col[2] * k * a * 0.045);
   }
   size(force) {
     const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, this.q.maxPR) * this.q.scale * this.dyn * (this.pm || 1), W = Math.max(320, Math.round((w * pr) / 2) * 2), H = Math.max(180, Math.round((h * pr) / 2) * 2); if (!force && W === this.W && H === this.H) return; this.W = W; this.H = H;
@@ -85,4 +93,4 @@ void main(){ vec2 u = vUv; vec2 q = (u - 0.5) * vec2(asp, 1.0); float r = length
   }
   setVMLight(lv, sun) { VMU.uLv.value.set(lv[0], lv[1], lv[2], lv[3]); VMU.uSun.value = sun; }
 }
-const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _c = new THREE.Color(), FLARE_I = 3.3;

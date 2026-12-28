@@ -6,6 +6,8 @@ import { MASK, RayHit } from '../engine/physics.js';
 import { Base } from './modebase.js';
 import { sectorsOf, LETTER, BAL, LATE, FAST, KINDS, GROW, GUNS, opOf } from './ops.js';
 import { Tank, Wing, ell, POWER } from './armor.js';
+import { WEAPONS } from './weapons.js';
+import { ArmoredTrain, Swarm, SUIT, plate } from './forces.js';
 const CAP = 34, PREP = 9.6, PUSH = 14.4, REST = 14.4, SLOW = 210; // 점령 시간, 단계별 길이, 공세가 늘어지면 병력이 빠지기 시작하는 시점(초)
 export const SHIP = { L: 25, R: 6.4, alt: 50 }; // 비행선 반길이, 반지름, 고도
 export const PLANE = { alt: 46, R: 40, v: 23, wave: 6 }; // 수송기 고도(전장 바닥 기준), 맴도는 반지름, 속도, 강하 간격(초)
@@ -16,10 +18,16 @@ export class Operation extends Base {
     const m = this.m, o = m.o, M = G.map; this.info = opOf(M.id); this.atk = o.side === 'def' ? 1 : 0; this.def = 1 - this.atk; this.one = !!M.op; this.dir = this.atk && !this.one ? -1 : 1; this.r = m.rng.fork('op');
     const L = sectorsOf(M.id, this.atk, this.one); this.S = L.map(([n, ...f], i) => ({ n, i, last: i === L.length - 1, o: f.map((q, k) => { const p = G.nav.pos(G.nav.nearest(q.x, q.y, q.z)); return { n: LETTER[k], name: q.n, x: p.x, y: p.y, z: p.z, r: q.r, v: 0, own: this.def, cnt: [0, 0], contest: false }; }) }));
     this.cap = CAP * (FAST[M.id] || 1); this.total = m.limit = this.S.length; this.i = 0; this.per = o.perTeam || 8; const d = HARD[o.difficulty] || 1; this.bat = 1; this.bats = clamp(o.bats || 3, 1, 3); const all = (this.per * 4.2 + 5) * (this.atk ? 1.12 / d : d) * (BAL[M.id] || 1); this.size = GROW.slice(3 - this.bats).map((k) => Math.round(all * k)); this.men = this.max = this.size[0]; this.lost = 0;
-    this.phase = 'brief'; this.t = 1e9; this.secT = 0; this.fT = 0; this.pIn = false; this.shells = []; this.supT = 1e9; this.air = null; this.plane = null; this.tank = null; this.wing = null; this.corps = ''; this.used = []; this.lot = m.rng.fork('sup'); this.crates = []; this.crT = 0; this.smT = 0; this.toll = 0; this.tollT = 0; this.kind = 'gun'; this.slow = 0; this.sky = !(M.indoor || M.cut); this.gone = 0; this.lowed = false; this.bk = { score: 0 };
+    this.phase = 'brief'; this.t = 1e9; this.secT = 0; this.fT = 0; this.pIn = false; this.shells = []; this.supT = 1e9; this.air = null; this.plane = null; this.tanks = []; this.wing = null; this.train = null; this.swarm = null; this.suits = 0; this.mySuit = false; this.atT = 0; this.used = []; this.lot = m.rng.fork('sup'); this.crates = []; this.crT = 0; this.toll = 0; this.tollT = 0; this.kind = 'gun'; this.slow = 0; this.sky = !(M.indoor || M.cut); this.gone = 0; this.lowed = false; this.bk = { score: 0 };
     // 포격의 주인. 병사 목록에는 없지만 전과를 기록할 대상이 필요하다
     this.gunner = (wep, name) => (this['g_' + wep + name] = this['g_' + wep + name] || { id: -1, team: this.atk, name, support: true, alive: false, hp: 0, maxHp: 1, pos: { x: 0, y: 30, z: 0 }, mod: { dmg: 1 }, k: 0, d: 0, a: 0, streak: 0, score: 0, hs: 0, caps: 0 });
   }
+  // 살아서 싸우고 있는 지원. 다음 대대가 와도 남아 있으면 그대로 겹쳐 싸운다
+  has(k) { const u = (q) => !!q && !q.down; return k === 'air' ? u(this.air) : k === 'para' ? u(this.plane) : k === 'tank' ? this.tanks.some(u) : k === 'wing' ? !!this.wing && this.wing.L.some(u) : k === 'train' ? u(this.train) : k === 'drone' ? !!this.swarm && this.swarm.hp > 0 : k === 'suit' ? this.suits > 0 || G.soldiers.some((s) => s.alive && s.suit) : false; }
+  get force() { return Object.keys(KINDS).filter((k) => this.has(k)); }
+  get heavy() { return this.tanks.some((q) => !q.down) || (!!this.train && !this.train.down) || this.has('suit'); }
+  // 시험과 연출에서 쓰는 이름: 살아 있는 첫 육상함
+  get tank() { return this.tanks.find((q) => !q.down) || this.tanks[0] || null; } set tank(v) { this.tanks = v ? [v] : []; }
   get cur() { return this.S[Math.min(this.i, this.total - 1)]; } get prev() { return this.i ? this.S[this.i - 1] : null; } get next() { return this.S[this.i + 1] || null; }
   get flagsNow() { return this.cur.o; }
   // 팀의 기지. 전용 전장에서는 공격군이 늘 서쪽이다
@@ -35,17 +43,23 @@ export class Operation extends Base {
   get wait() { return this.phase === 'rest' ? (this.awaiting ? '수송기가 도착하면 뛰어내립니다' : '') : '다음 대대가 도착하면 복귀합니다'; }
   // 공수부대: 수송기가 구역 위에 있을 때만 뛰어내릴 수 있다
   get awaiting() { return this.kind === 'para' && !!this.plane && !this.plane.down && !this.plane.ready; }
-  get dropping() { return this.kind === 'para' && !!this.plane && !this.plane.down && this.plane.ready; }
+  get dropping() { return !!this.plane && !this.plane.down && this.plane.ready; }
   respawn(v) { if (!this.isAtk(v)) return 5.2 + (LATE[G.map.id] || 0); if (this.men <= 0) return -1; if (this.dropping) { const w = PLANE.wave; return 2.5 + w - ((G.time + 2.5) % w) + v.idx * 0.05; } return 5.3; }
-  // 돌격대는 기관단총과 산탄총을 들고, 근위대는 다섯에 둘이 철갑을 입는다
-  gear(s) { if (s.isPlayer) return this.m.lo; if (this.corps !== 'storm' || !this.isAtk(s)) return s.loadout; return (s.loS = s.loS || { ...s.loadout, primary: LIGHT[s.idx % LIGHT.length], grenade: s.idx % 4 === 3 ? 'flash' : 'frag', att: {} }); }
-  onSpawn(s) { const c = this.isAtk(s) ? this.corps : '', st = c === 'storm', h = c === 'guard' && !s.isPlayer && s.idx % 5 < 2; s.maxHp = h ? 220 : c === 'guard' ? (s.isPlayer ? 150 : 115) : 100; s.mod = { mv: h ? 0.87 : st ? 1.13 : 1, rl: st ? 1.2 : 1, dmg: 1, rg: st ? 1.5 : 1, rd: st ? 3.5 : 5 }; if (!s.isPlayer) s.vnt = h ? 4 : st ? 6 : s.id % 4; }
-  spawned(s) { if (this.corps === 'storm' && this.isAtk(s)) s.nades++; if (s.isPlayer && !this.pIn) { this.pIn = true; if (this.phase === 'brief') { this.phase = 'prep'; this.t = PREP; this.say('prep'); } } }
+  // 공격군은 남은 슈트가 있으면 입고 나온다(플레이어도 한 벌). 방어군은 넷에 하나가 대전차 로켓을 멘다
+  gear(s) {
+    s.suit = this.wear(s); if (s.suit) return (s.loS = s.loS || { ...(s.isPlayer ? this.m.lo : s.loadout), primary: 'm134', secondary: s.isPlayer ? 'deagle' : 'g18', grenade: 'frag', att: {}, camo: {} }); if (s.isPlayer) return this.m.lo;
+    if (this.isAtk(s) || !this.heavy || s.idx % 4 !== 2) return s.loadout; return (s.loR = s.loR || { ...s.loadout, secondary: 'rpg', grenade: 'frag' });
+  }
+  wear(s) { if (!this.isAtk(s) || !this.suits) return false; if (s.isPlayer) { if (!this.mySuit) return false; this.mySuit = false; } else if (G.soldiers.reduce((a, q) => a + (q.alive && q.suit ? 1 : 0), 0) >= Math.max(3, Math.round(this.per * 0.38))) return false; this.suits--; return true; }
+  // 총알이 슈트를 때렸을 때 남는 피해의 비율(match.damage 가 부른다)
+  armor(v, i) { return v.suit ? plate(v, i) : 1; }
+  onSpawn(s) { const z = s.suit; s.big = z ? SUIT.big : 1; s.maxHp = z ? (s.isPlayer ? SUIT.me : Math.round(SUIT.hp * (POWER[this.m.o.difficulty] || 1))) : this.isAtk(s) && this.dropping ? 130 : 100; s.mod = { mv: z ? SUIT.mv : 1, rl: z ? 1.4 : 1, dmg: 1, rg: z ? 0.5 : 1, rd: z ? 8 : 5 }; s.vnt = z ? 6 : s.isPlayer ? 0 : s.id % 4; }
+  spawned(s) { if (s.isPlayer && !this.pIn) { this.pIn = true; if (this.phase === 'brief') { this.phase = 'prep'; this.t = PREP; this.say('prep'); } } }
   // 전선 뒤에서 다시 투입한다. 공격군은 방금 빼앗은 구역, 방어군은 다음 구역
   spot(s, opt) {
     if (opt && opt.mate && opt.mate.alive) return null; if (this.isAtk(s) && this.dropping) return this.drop(s); const at = this.isAtk(s), N = G.nav, r = this.r, early = this.phase === 'brief' || this.phase === 'prep', base = this.base(s.team), cand = [], cur = this.cur, f0 = Math.min(...cur.o.map((f) => this.ax(f))), f1 = Math.max(...cur.o.map((f) => this.ax(f)));
     const near = (p, rad, n, b) => { for (let i = 0; i < n; i++) cand.push([N.randomNear(r, p.x, p.y || 0, p.z, rad, 5), b]); };
-    if (at) { const J = this.jump; if (!this.i && J) for (const z of J) near(z, 3.5, 2, 0); else if (!this.i) for (let i = 0; i < 8; i++) { const z = r.pick(base); near(z, z.r || 5, 1, 0); } else { for (const f of this.prev.o) near(f, 10, 6, 4); for (const p of G.map.pois) if (this.ax(p) < f0 - 14 && this.ax(p) > f0 - 46) near(p, 4, 1, -4); if (G.time - (this.bad || -99) < 6) for (const z of base) near(z, z.r || 5, 2, -10); } }
+    if (at) { const J = this.jump; if (!this.i && J) for (const z of J) near(z, 3.5, 2, 0); else if (!this.i) for (let i = 0; i < 8; i++) { const z = r.pick(base); near(z, z.r || 5, 1, 0); } else { for (const f of this.prev.o) near(f, 10, 6, 4); for (const p of G.map.pois) if (this.ax(p) < f0 - 14 && this.ax(p) > f0 - 46) near(p, 4, 1, -4); if (G.time - (this.bad || -99) < 6) for (const z of base) near(z, z.r || 5, 2, -10); } const Q = this.train; if (Q && !Q.down && Math.abs(Q.v) < 6 && Math.abs(Q.c) < (Q.ew ? G.map.bz : G.map.bx)) { const p = Q.at(Q.head - Q.len + 4, 0); if (Math.abs(p.x) < G.map.bx && Math.abs(p.z) < G.map.bz) near({ x: p.x, y: Q.y, z: p.z }, 8, 6, 9); } }
     else { if (early) for (const f of cur.o) near(f, 15, 5, 10); else if (this.next) for (const f of this.next.o) near(f, 9, 6, 4); else for (const z of base) near(z, z.r || 5, 4, 4); if (!early) { for (const p of G.map.pois) if (this.ax(p) > f1 + 16 && this.ax(p) < f1 + 44) near(p, 4, 1, -2); for (const f of cur.o) if (f.own === this.def && !f.cnt[this.atk]) near(f, 9, 2, 2); } }
     const en = G.soldiers.filter((e) => e.alive && e.team !== s.team), fr = G.soldiers.filter((e) => e.alive && e.team === s.team && e !== s); let best = -1, bs = -1e9; for (const [k, b] of cand) {
       if (k < 0) continue; const x = N.px(k), y = N.Y[k], z = N.pz(k); let md = 60, see = 0; for (const e of en) { const d = hypot2(e.pos.x - x, e.pos.z - z); if (d < md) md = d; if (d < 60 && !G.world.blocked(e.pos.x, e.pos.y + 1.5, e.pos.z, x, y + 1.3, z, MASK.SIGHT)) see++; } let v = b + Math.min(26, md) - see * 24 + r.next() * 6; if (md < 13) v -= 55; for (const f of fr) if (hypot2(f.pos.x - x, f.pos.z - z) < 1.3) v -= 15; if (v > bs) { bs = v; best = k; } }
@@ -72,6 +86,7 @@ export class Operation extends Base {
   // ── 전과 ──
   onKill(v, k) {
     if (this.isAtk(v) && this.phase !== 'brief') { if (this.men > 0) { this.men--; if (this.men === 0) this.say('last'); else if (!this.lowed && this.men <= Math.ceil(this.max * 0.25)) { this.lowed = true; this.say('low'); } } }
+    if (v.suit && !this.suits && !G.soldiers.some((s) => s.alive && s.suit && s !== v)) this.lostCraft('suitDown', k); if (v.suit && k && !k.support && k.team !== v.team) this.m.award(k, 250, '슈퍼 슈트 격파', 'op');
     if (k && k.support && k.team !== v.team) { this.toll++; this.tollT = 2.6; }
     if (!k || k.team === v.team) return; if (!this.isAtk(v) && this.phase === 'push') { this.men = Math.min(this.max, this.men + 1); if (!k.support) this.m.award(k, 25, '추격', 'bonus'); }
     if (!k.support && this.phase === 'fight') for (const f of this.cur.o) if (hypot2(v.pos.x - f.x, v.pos.z - f.z) < f.r + 3 || hypot2(k.pos.x - f.x, k.pos.z - f.z) < f.r) { this.m.award(k, 30, this.isAtk(k) ? '목표 공격' : '목표 방어', 'bonus'); break; }
@@ -79,7 +94,7 @@ export class Operation extends Base {
   // ── 진행 ──
   step(dt) {
     this.m.left = 3600; const want = this.phase === 'brief' ? 0.05 : 0.1 + (this.i / this.total) * 0.5 + (this.bat - 1) * 0.08; if (!G.map.indoor) G.storm += (want - G.storm) * Math.min(1, dt * 0.2);
-    this.stepShells(dt); if (this.air) this.stepAir(dt); if (this.plane) this.stepPlane(dt); if (this.tank) this.tank.step(dt); if (this.wing) this.wing.step(dt); if (this.toll && (this.tollT -= dt) <= 0) { const n = this.toll; this.toll = 0; this.say('toll', n); } if (this.crates.length) this.stepCrates(dt); if (this.phase === 'brief') return; this.t -= dt;
+    this.stepShells(dt); if (this.air) this.stepAir(dt); if (this.plane) this.stepPlane(dt); for (const T of this.tanks.slice()) T.step(dt); if (this.wing) this.wing.step(dt); if (this.train) this.train.step(dt); if (this.swarm) this.swarm.step(dt); if (this.toll && (this.tollT -= dt) <= 0) { const n = this.toll; this.toll = 0; this.say('toll', n); } if (this.crates.length) this.stepCrates(dt); if (this.phase === 'brief') return; this.t -= dt;
     if (this.phase === 'prep') { if (this.t <= 0) this.charge(true); return; }
     if (this.phase === 'push' || this.phase === 'rest') { if (this.t <= 0) this.charge(this.phase === 'rest'); return; }
     this.secT += dt; this.fT += dt; for (const f of this.cur.o) this.capture(f, dt); if (this.phase !== 'fight') return; if (this.cur.o.every((f) => f.own === this.atk)) { this.breakthrough(); return; }
@@ -89,7 +104,7 @@ export class Operation extends Base {
   }
   capture(f, dt) {
     const A = this.atk, D = this.def, c = f.cnt; c[0] = c[1] = 0; for (const s of G.soldiers) if (s.alive && hypot2(s.pos.x - f.x, s.pos.z - f.z) < f.r && Math.abs(s.pos.y - f.y) < 3.2) c[s.team]++;
-    const n = c[A] - c[D]; f.contest = c[A] > 0 && c[D] > 0 && n === 0; f.up = 0; if (n) { f.up = Math.sign(n); f.v = clamp(f.v + (Math.sign(n) * dt * (0.55 + 0.45 * Math.min(3, Math.abs(n)))) / (n > 0 && this.corps === 'storm' ? this.cap * 0.82 : this.cap), 0, 1); } else if (!c[A] && !c[D]) f.v = clamp(f.v + (f.own === A ? 1 : -1) * dt * 0.06, 0, 1);
+    const n = c[A] - c[D]; f.contest = c[A] > 0 && c[D] > 0 && n === 0; f.up = 0; if (n) { f.up = Math.sign(n); f.v = clamp(f.v + (Math.sign(n) * dt * (0.55 + 0.45 * Math.min(3, Math.abs(n)))) / this.cap, 0, 1); } else if (!c[A] && !c[D]) f.v = clamp(f.v + (f.own === A ? 1 : -1) * dt * 0.06, 0, 1);
     const to = f.v >= 1 ? A : f.v <= 0 ? D : f.own; if (to === f.own) return; f.own = to; for (const s of G.soldiers) if (s.alive && s.team === to && hypot2(s.pos.x - f.x, s.pos.z - f.z) < f.r) { s.caps++; this.m.award(s, to === A ? 200 : 150, to === A ? `${f.name} 점령` : `${f.name} 탈환`, 'cap'); } this.say(to === A ? 'take' : 'retake', f); this.wake();
   }
   // 구역 돌파
@@ -101,23 +116,22 @@ export class Operation extends Base {
   // 대대 전멸
   fallen() {
     this.lost++; this.m.score[this.def] = this.lost; for (const s of G.soldiers) if (!this.isAtk(s)) this.m.award(s, 200, '대대 격퇴', 'op'); this.shells.length = 0; if (this.bat >= this.bats) { this.say('end', false); this.m.score[this.def] = this.total; this.m.end(this.def); return; }
-    this.retire(); this.bat++; this.men = this.max = this.size[this.bat - 1]; this.lowed = false; this.gone = this.secT = this.fT = this.slow = 0; for (const f of this.cur.o) { f.v = 0; f.own = this.def; f.contest = false; } this.phase = 'rest'; this.t = REST;
+    this.bat++; this.men = this.max = this.size[this.bat - 1]; this.lowed = false; this.gone = this.secT = this.fT = this.slow = 0; for (const f of this.cur.o) { f.v = 0; f.own = this.def; f.contest = false; } this.phase = 'rest'; this.t = REST;
     for (const s of G.soldiers) if (this.isAtk(s) && !s.isPlayer) { if (s.alive) continue; if (!this.m.queue.some((q) => q.s === s)) this.m.queue.push({ s, t: 2.5 + s.idx * 0.35 }); } this.wake(); this.say('fallen'); this.kind = this.help(); this.say('arrive');
   }
   // 이번 대대에 더해질 지원을 뽑는다. 마지막 대대는 큰 병기부터 고른다. sup 은 시험용(예: 'tank,air')
   help() {
-    const w = String(this.m.o.sup || '').split(',')[this.bat - 2], L = this.lot.shuffle(Object.keys(KINDS).filter((k) => !this.used.includes(k) && (this.sky || !KINDS[k].sky))), O = this.bat >= this.bats ? [...L.filter((k) => KINDS[k].big), ...L.filter((k) => !KINDS[k].big)] : L; if (w === 'gun') return w; for (const k of KINDS[w] ? [w, ...O] : O) if (this.bring(k)) { this.used.push(k); return k; } return 'gun';
+    const w = String(this.m.o.sup || '').split(',')[this.bat - 2], L = this.lot.shuffle(Object.keys(KINDS).filter((k) => !this.used.includes(k) && (this.sky || !KINDS[k].sky) && (!KINDS[k].rail || G.map.line))), O = this.bat >= this.bats ? [...L.filter((k) => KINDS[k].big), ...L.filter((k) => !KINDS[k].big)] : L; if (w === 'gun') return w; for (const k of KINDS[w] ? [w, ...O] : O) if (this.bring(k)) { this.used.push(k); return k; } return 'gun';
   }
   bring(k) {
-    if (k === 'air') this.launch(); else if (k === 'para') { this.fly(); for (const q of this.m.queue) if (this.isAtk(q.s)) q.t = 5.3 + q.s.idx * 0.24; } else if (k === 'tank') { const T = Tank.make(this); if (!T) return false; this.tank = T; } else if (k === 'wing') this.wing = new Wing(this); else this.corps = k; return true;
+    if (k === 'air') this.launch(); else if (k === 'para') { this.men = this.max = Math.round(this.max * 1.3); /* 공수부대는 병력이 더 많다 */ this.fly(); for (const q of this.m.queue) if (this.isAtk(q.s)) q.t = 5.3 + q.s.idx * 0.24; } else if (k === 'tank') { const n = clamp(Math.round(this.per / 6) + (this.bat >= this.bats ? 1 : 0), 2, 4); let c = 0; for (let i = 0; i < n; i++) { const T = Tank.make(this); if (T) { this.tanks.push(T); c++; } } if (!c) return false; } else if (k === 'wing') this.wing = new Wing(this); else if (k === 'train') { const T = ArmoredTrain.make(this); if (!T) return false; this.train = T; } else if (k === 'drone') { const w = new Swarm(this); if (this.swarm) w.add(this.swarm); this.swarm = w; } else if (k === 'suit') { this.suits += Math.round(this.per * 0.72) + (this.bat >= this.bats ? 3 : 0); this.mySuit = true; } this.atT = 6; return true;
   }
-  // 앞 대대가 무너지면 함께 온 지원도 물러난다
-  retire() { this.corps = ''; for (const q of [this.plane, this.air, this.wing]) if (q && !q.down) q.leave = true; if (this.tank && !this.tank.down) this.tank.wreck(null); }
-  lostCraft(k, s) { this.kind = 'gun'; this.say(k, s); }
+  // 지원 하나를 통째로 잃었다. 다른 지원은 그대로 싸운다
+  lostCraft(k, s) { if (k === { para: 'planeDown', air: 'airDown', tank: 'tankDown', wing: 'wingDown', train: 'trainDown', drone: 'droneDown', suit: 'suitDown' }[this.kind]) this.kind = 'gun'; this.say(k, s); }
   get rank() { return this.bat - 1 + 3 - this.bats; }
-  charge(big) { this.phase = 'fight'; this.t = 0; this.fT = 0; this.wake(); if (this.wing) this.wing.rush(); if (this.air) this.air.cool = Math.min(this.air.cool, 4); if (big) { this.supT = GUNS[this.rank][0] * 0.75; this.crT = 3; this.smT = 16; this.barrage(this.bat === 1 && !this.i ? 7 : 4 + this.rank, 0.5); this.screen(); } this.say('charge', big); }
-  // ── 지원 화력 ── 포격은 첫 대대부터 끊이지 않고, 대대가 거듭될수록 잦아진다. 돌격대는 연막도 계속 친다
-  support(dt) { if (this.dropping && (this.crT -= dt) <= 0) { this.crT = 27; this.supply(); } if (this.corps === 'storm' && (this.smT -= dt) <= 0) { this.smT = 24; this.screen(); } if ((this.supT -= dt) > 0) return; const [t, n] = GUNS[this.rank]; this.supT = t * this.r.range(0.9, 1.1); this.barrage(n, 0); this.say('barrage'); }
+  charge(big) { this.phase = 'fight'; this.t = 0; this.fT = 0; this.wake(); if (this.wing) this.wing.rush(); if (this.air) this.air.cool = Math.min(this.air.cool, 4); if (big) { this.supT = GUNS[this.rank][0] * 0.75; this.crT = 3; this.barrage(this.bat === 1 && !this.i ? 7 : 4 + this.rank, 0.5); this.screen(); } this.say('charge', big); }
+  // ── 지원 화력 ── 포격은 첫 대대부터 끊이지 않고, 대대가 거듭될수록 잦아진다. 방어군에게는 대전차 로켓 상자가 온다
+  support(dt) { if (this.dropping && (this.crT -= dt) <= 0) { this.crT = 27; this.supply(); } if (this.heavy && (this.atT -= dt) <= 0) { this.atT = 42; this.arms(); } if ((this.supT -= dt) > 0) return; const [t, n] = GUNS[this.rank]; this.supT = t * this.r.range(0.9, 1.1); this.barrage(n, 0); this.say('barrage'); }
   // 떨어질 자리: 지붕 밖에 있는 방어군을 먼저 노리고, 달리고 있으면 앞질러 떨어뜨린다. 없으면 목표 둘레. through 는 지붕을 뚫고 안에서 터질 확률
   aim(f, T = 1.8, through = 0.2) {
     const r = this.r, L = G.soldiers.filter((s) => s.alive && !this.isAtk(s) && hypot2(s.pos.x - f.x, s.pos.z - f.z) < 32), O = this.sky ? L.filter((s) => this.open(s)) : L, deep = r.chance(through), P = deep || !O.length ? L : O, t = P.length && r.chance(0.78) ? r.pick(P) : null; if (t) return this.land(t.pos.x + t.vel.x * T * 0.5, t.pos.z + t.vel.z * T * 0.5, r.range(0, 3), t.pos.y, deep || !this.sky); return this.land(f.x, f.z, r.range(1, f.r + 4), f.y, deep || !this.sky);
@@ -131,20 +145,20 @@ export class Operation extends Base {
   barrage(n, first) { const L = this.cur.o.filter((f) => f.own === this.def), r = this.r; if (!L.length) return; let t = 1.7 + first; for (let i = 0; i < n; i++) { const f = L[i % L.length], p = i < n * 0.22 ? this.land(f.x - this.dir * (f.r + r.range(2, 9)), f.z + r.range(-9, 9), 0, f.y, !this.sky) : this.aim(f, t); this.shell(p, t, 6.6, 138, 'shell'); t += r.range(0.18, 0.5); } }
   shell(p, T, r, dmg, wep, from) { const q = { ...p, t: T, T, r, dmg, wep, from: from || null, id: ++this.m.uid, w: false }; this.shells.push(q); return q; }
   stepShells(dt) {
-    for (let i = this.shells.length - 1; i >= 0; i--) { const q = this.shells[i]; q.t -= dt; if (!q.w && q.t < 1.6 && q.wep !== 'smoke' && q.wep !== 'cannon' && q.wep !== 'flak') { q.w = true; ev.emit('incoming', q); } if (q.t > 0) continue; this.shells.splice(i, 1); if (q.wep === 'smoke') { this.m.combat.smokes.push({ x: q.x, y: q.y + 1.6, z: q.z, r: q.r, start: G.time, end: G.time + 17 }); this.say('smoke', q); continue; } const g = this.gunner(q.wep, q.who === 'wing' ? '폭격기 편대' : q.wep === 'bomb' ? '비행선 눈고래' : q.wep === 'cannon' ? '육상함' : q.wep === 'flak' ? '비행선 눈고래' : '포병대'); g.pos.x = q.from ? q.from.x : -this.dir * 120; g.pos.z = q.from ? q.from.z : 0; this.m.combat.explode(q.x, q.y + 0.3, q.z, q.r, q.dmg, g, q.wep); }
+    for (let i = this.shells.length - 1; i >= 0; i--) { const q = this.shells[i]; q.t -= dt; if (!q.w && q.t < 1.6 && (q.wep === 'shell' || q.wep === 'bomb')) { q.w = true; ev.emit('incoming', q); } if (q.t > 0) continue; this.shells.splice(i, 1); if (q.wep === 'smoke') { this.m.combat.smokes.push({ x: q.x, y: q.y + 1.6, z: q.z, r: q.r, start: G.time, end: G.time + 17 }); this.say('smoke', q); continue; } const g = this.gunner(q.wep, q.who === 'wing' ? '폭격기 편대' : q.who === 'train' ? '장갑열차' : q.who === 'drone' ? '드론 떼' : q.wep === 'bomb' ? '비행선 눈고래' : q.wep === 'cannon' ? '육상함' : q.wep === 'flak' ? '비행선 눈고래' : '포병대'); g.pos.x = q.from ? q.from.x : -this.dir * 120; g.pos.z = q.from ? q.from.z : 0; this.m.combat.explode(q.x, q.y + 0.3, q.z, q.r, q.dmg, g, q.wep); }
   }
   // ── 장갑 비행선 ──
   launch() { const d = POWER[this.m.o.difficulty] || 1, z = this.r.range(-20, 20); this.air = { x: -this.dir * 210, y: SHIP.alt + 14, z, yaw: this.dir > 0 ? -Math.PI / 2 : Math.PI / 2, vx: 0, vz: 0, hp: Math.round(3200 * d), maxHp: Math.round(3200 * d), a: this.r.next() * 6.283, cool: 5, fl: 4, lit: 1, down: 0, hit: 0 }; }
   stepAir(dt) {
     const S = this.air, f = this.cur.o, cx = f.reduce((a, q) => a + q.x, 0) / f.length - this.dir * 8, cz = f.reduce((a, q) => a + q.z, 0) / f.length * 0.5; if (S.down) { S.down += dt; S.vy = (S.vy || 0) - dt * (S.down < 3 ? 1.2 : 3.4); S.y += S.vy * dt; S.x += S.vx * dt; S.z += S.vz * dt; S.roll = (S.roll || 0) + dt * 0.05; S.pitch = Math.max(-0.42, (S.pitch || 0) - dt * 0.07); if (S.y < 8 && !S.boom) { S.boom = true; ev.emit('airCrash', S); } if (S.y < -20) { this.air = null; } return; }
     if (S.leave) { S.vx += (-this.dir * 12 - S.vx) * Math.min(1, dt * 0.5); S.vz *= 1 - Math.min(1, dt * 0.5); S.x += S.vx * dt; S.z += S.vz * dt; S.y += dt * 1.6; const q = Math.atan2(Math.sin(Math.atan2(-S.vx, -S.vz) - S.yaw), Math.cos(Math.atan2(-S.vx, -S.vz) - S.yaw)); S.yaw += clamp(q, -dt * 0.22, dt * 0.22); if (Math.abs(S.x) > 260) this.air = null; return; }
-    S.a += dt * 0.085; const tx = cx + Math.cos(S.a) * 24, tz = cz + Math.sin(S.a) * 13, dx = tx - S.x, dz = tz - S.z, d = Math.hypot(dx, dz) || 1, v = Math.min(d > 60 ? 13 : 4.2, d), k = Math.min(1, dt * 0.6); S.vx += ((dx / d) * v - S.vx) * k; S.vz += ((dz / d) * v - S.vz) * k; S.x += S.vx * dt; S.z += S.vz * dt; S.y += (SHIP.alt + Math.sin(G.time * 0.4) * 1.5 - S.y) * Math.min(1, dt * 0.25); const w = Math.atan2(-S.vx, -S.vz); let q = w - S.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); S.yaw += clamp(q, -dt * 0.16, dt * 0.16);
-    if (this.phase !== 'fight' || d > 70) return; this.flak(S, dt); S.cool -= dt; if (S.cool > 0) return; const L = f.filter((o) => o.own === this.def); if (!L.length) return; S.cool = this.r.range(9, 12); const o = this.r.pick(L), n = 6; for (let i = 0; i < n; i++) { const t = 1.9 + i * 0.3, k = (i - 2.5) * 2.6; this.shell(this.aim(o, t, 0.45), t, 7.2, 150, 'bomb', { x: S.x + k * Math.sin(S.yaw), y: S.y - 9, z: S.z + k * Math.cos(S.yaw) }); } this.say('bomb');
+    S.a += dt * 0.085; const tx = cx + Math.cos(S.a) * 24, tz = cz + Math.sin(S.a) * 13, dx = tx - S.x, dz = tz - S.z, d = Math.hypot(dx, dz) || 1, v = Math.min(d > 60 ? 13 : 4.2, d), k = Math.min(1, dt * 0.6); S.vx += ((dx / d) * v - S.vx) * k; S.vz += ((dz / d) * v - S.vz) * k; S.x += S.vx * dt; S.z += S.vz * dt; S.y += (SHIP.alt + (this.plane || this.wing ? 15 : 0) + Math.sin(G.time * 0.4) * 1.5 - S.y) * Math.min(1, dt * 0.25); const w = Math.atan2(-S.vx, -S.vz); let q = w - S.yaw; q = Math.atan2(Math.sin(q), Math.cos(q)); S.yaw += clamp(q, -dt * 0.16, dt * 0.16);
+    if (this.phase !== 'fight' || d > 70) return; this.flak(S, dt); S.cool -= dt; if (S.cool > 0) return; const L = f.filter((o) => o.own === this.def); if (!L.length) return; S.cool = this.r.range(12.5, 16); const o = this.r.pick(L), n = 5; for (let i = 0; i < n; i++) { const t = 1.9 + i * 0.3, k = (i - 2) * 2.8; this.shell(this.aim(o, t, 0.45), t, 7.2, 150, 'bomb', { x: S.x + k * Math.sin(S.yaw), y: S.y - 9, z: S.z + k * Math.cos(S.yaw) }); } this.say('bomb');
   }
   // 배 밑 포탑의 기관포와 탐조등: 밖에 나와 있는 방어군을 비추고(공격군에게 위치가 보인다) 유탄을 퍼붓는다
   flak(S, dt) {
     const r = this.r, y = S.y - SHIP.R - 2.9, see = (s, R) => s.alive && !this.isAtk(s) && hypot2(s.pos.x - S.x, s.pos.z - S.z) < R && !G.world.blocked(S.x, y, S.z, s.pos.x, s.pos.y + 1.6, s.pos.z, MASK.SIGHT); if ((S.lit -= dt) <= 0) { S.lit = 0.8; const g = this.gunner('bomb', '비행선 눈고래'); for (const s of G.soldiers) if (see(s, 46)) { if (s.isPlayer && s.spotted < G.time) this.say('lit'); s.spotted = Math.max(s.spotted, G.time + 2); this.m.spotBy.set(s.id, g); } }
-    if ((S.fl -= dt) > 0) return; const L = G.soldiers.filter((s) => see(s, 52)); if (!L.length) { S.fl = 1; return; } S.fl = r.range(2.6, 4); const t = r.pick(L); for (let i = 0; i < 6; i++) { const T = 0.62 + i * 0.15, a = r.next() * 6.283, e = r.range(0.2, 2.6), x = t.pos.x + t.vel.x * T * 0.7 + Math.cos(a) * e, z = t.pos.z + t.vel.z * T * 0.7 + Math.sin(a) * e, h = Math.max(G.world.height(x, z), G.world.floorBelow(x, t.pos.y + 1.7, z, 6)); this.shell({ x, y: h, z }, T, 3.1, 58, 'flak', { x: S.x, y, z: S.z }); }
+    if ((S.fl -= dt) > 0) return; const L = G.soldiers.filter((s) => see(s, 52)); if (!L.length) { S.fl = 1; return; } S.fl = r.range(4, 5.8); const t = r.pick(L); for (let i = 0; i < 6; i++) { const T = 0.62 + i * 0.15, a = r.next() * 6.283, e = r.range(0.2, 2.6), x = t.pos.x + t.vel.x * T * 0.7 + Math.cos(a) * e, z = t.pos.z + t.vel.z * T * 0.7 + Math.sin(a) * e, h = Math.max(G.world.height(x, z), G.world.floorBelow(x, t.pos.y + 1.7, z, 6)); this.shell({ x, y: h, z }, T, 3.1, 50, 'flak', { x: S.x, y, z: S.z }); }
   }
   // 총알과 비행선(긴 타원체). 방어군의 총알만 피해를 준다
   hitAir(b, dx, dy, dz, max) {
@@ -165,25 +179,35 @@ export class Operation extends Base {
   }
   site(x, z, s) {
     const N = G.nav, W = G.world, r = this.r, L = this.cur.o.filter((f) => f.own === this.def), fight = this.phase === 'fight', f = r.pick(L.length ? L : this.cur.o), f0 = Math.min(...this.cur.o.map((q) => this.ax(q))), en = G.soldiers.filter((e) => e.alive && !this.isAtk(e)), q = fight ? f : { x: f.x - this.dir * (f.r + 20), y: 0, z: f.z }; let best = null, bs = -1e9;
-    for (let i = 0; i < 16; i++) { const k = N.randomNear(r, q.x, q.y || 0, q.z, fight ? 25 : 17, 5); if (k < 0) continue; const X = N.px(k), Y = N.Y[k], Z = N.pz(k); if (W.raycast(X, Y + 2.1, Z, 0, 1, 0, 70, MASK.MOVE, _r) || W.raycast(X + 0.7, Y + 2.1, Z, 0, 1, 0, 70, MASK.MOVE, _r) || W.raycast(X - 0.7, Y + 2.1, Z, 0, 1, 0, 70, MASK.MOVE, _r)) continue; const df = hypot2(X - f.x, Z - f.z), a = this.ax({ x: X }); let v = r.next() * 7 - Math.max(0, hypot2(X - x, Z - z) - 20) * 0.7; if (fight) v += -Math.abs(df - 17) * 0.6 + (a < this.ax(f) + 3 ? 4 : 0); else v -= Math.max(0, a - (f0 - 13)) * 2; for (const e of en) if (hypot2(e.pos.x - X, e.pos.z - Z) < 9) v -= 9; if (v > bs) { bs = v; best = { x: X, y: Y, z: Z }; } }
+    for (let i = 0; i < 16; i++) { const k = N.randomNear(r, q.x, q.y || 0, q.z, fight ? 25 : 17, 5); if (k < 0) continue; const X = N.px(k), Y = N.Y[k], Z = N.pz(k); if (W.raycast(X, Y + 2.1, Z, 0, 1, 0, 70, MASK.MOVE, _r) || W.raycast(X + 0.7, Y + 2.1, Z, 0, 1, 0, 70, MASK.MOVE, _r) || W.raycast(X - 0.7, Y + 2.1, Z, 0, 1, 0, 70, MASK.MOVE, _r)) continue; const df = hypot2(X - f.x, Z - f.z), a = this.ax({ x: X }); let v = r.next() * 7 - Math.max(0, hypot2(X - x, Z - z) - 20) * 0.7; if (fight) v += -Math.abs(df - 19) * 0.6 + (a < this.ax(f) - 5 ? 11 : 0); else v -= Math.max(0, a - (f0 - 13)) * 2; for (const e of en) if (hypot2(e.pos.x - X, e.pos.z - Z) < 11) v -= 9; if (v > bs) { bs = v; best = { x: X, y: Y, z: Z }; } }
     void s; return best || { x: clamp(x, -G.map.bx + 4, G.map.bx - 4), y: 0, z };
   }
   // 지붕이나 담장 위에 내렸으면 가까운 길로 뛰어내린다
   landed(s) { if (s.isPlayer) return; const N = G.nav, p = s.pos, k = N.nearest(p.x, p.y, p.z); if (k < 0) return; const x = N.px(k), y = N.Y[k], z = N.pz(k), d = hypot2(x - p.x, z - p.z); if (d < 1.2 && Math.abs(y - p.y) < 1) return; s.vault = { t: 0, d: 0.3 + d * 0.07 + Math.abs(y - p.y) * 0.05, x0: p.x, y0: p.y, z0: p.z, x1: x, y1: y + 0.01, z1: z, dx: (x - p.x) / (d || 1), dz: (z - p.z) / (d || 1) }; }
   // 보급 상자: 가까이 가면 탄약·투척 무기·체력을 채운다. 한 사람이 한 번씩, 어느 편이든 쓸 수 있다
   supply() { const S = this.plane, p = this.site(S.x, S.z); this.crates.push({ id: ++this.m.uid, x: p.x, y: S.y - 3, gy: p.y, z: p.z, x0: S.x, z0: S.z, h: S.y - 3 - p.y, t: 0, on: 0, used: new Set() }); if (this.crates.length > 3) this.crates.shift(); this.say('supply', p); }
+  // 방어군의 대전차 로켓 상자: 목표 뒤쪽에 놓이고, 열면 보조무기가 로켓으로 바뀐다
+  arms() { const r = this.r, L = this.cur.o.filter((f) => f.own === this.def), F = L.length ? L : this.cur.o; for (const f of F.slice(0, 2)) { let b = -1, bs = -1e9; for (let i = 0; i < 10; i++) { const k = G.nav.randomNear(r, f.x + this.dir * 5, f.y, f.z, f.r + 3, 4); if (k < 0) continue; const v = this.ax({ x: G.nav.px(k) }) * 0.4 + r.next() * 5; if (v > bs) { bs = v; b = k; } } if (b < 0) continue; const p = G.nav.pos(b); this.crates.push({ id: ++this.m.uid, at: true, x: p.x, y: p.y, gy: p.y, z: p.z, x0: p.x, z0: p.z, h: 0, t: 0, on: G.time, used: new Set() }); } while (this.crates.length > 5) this.crates.shift(); this.say('arms', F[0]); }
   stepCrates(dt) {
     for (let i = this.crates.length - 1; i >= 0; i--) { const q = this.crates[i]; q.t += dt; if (!q.on) { q.y -= dt * 7.5; if (q.y <= q.gy) { q.y = q.gy; q.on = G.time; ev.emit('crateLand', q); } continue; } if (G.time - q.on > 55) { this.crates.splice(i, 1); continue; }
-      for (const s of G.soldiers) { if (!s.alive || q.used.has(s.id) || hypot2(s.pos.x - q.x, s.pos.z - q.z) > 1.9 || Math.abs(s.pos.y - q.y) > 1.6) continue; if (s.hp >= s.maxHp && s.nades >= s.nadeDef.count && s.weps.every((w) => w.res >= w.s.res)) continue; q.used.add(s.id); for (const w of s.weps) w.res = Math.max(w.res, w.s.res); s.nades = Math.max(s.nades, s.nadeDef.count); s.hp = s.maxHp; this.m.award(s, 25, this.isAtk(s) ? '보급' : '보급품 노획', 'bonus'); ev.emit('supply', s, q); } }
+      for (const s of G.soldiers) { if (!s.alive || q.used.has(s.id) || hypot2(s.pos.x - q.x, s.pos.z - q.z) > 1.9 || Math.abs(s.pos.y - q.y) > 1.6) continue; if (q.at) { const w = s.weps[1]; if (this.isAtk(s) || (w.id === 'rpg' && w.res >= w.s.res)) continue; q.used.add(s.id); if (w.id === 'rpg') w.res = w.s.res; else s.arm(1, 'rpg'); ev.emit('supply', s, q); continue; } if (s.hp >= s.maxHp && s.nades >= s.nadeDef.count && s.weps.every((w) => w.res >= w.s.res)) continue; q.used.add(s.id); for (const w of s.weps) w.res = Math.max(w.res, w.s.res); s.nades = Math.max(s.nades, s.nadeDef.count); s.hp = s.maxHp; this.m.award(s, 25, this.isAtk(s) ? '보급' : '보급품 노획', 'bonus'); ev.emit('supply', s, q); } }
   }
   // 총알과 수송기: 동체와 날개를 납작한 타원체 둘로 본다
   hitPlane(b, dx, dy, dz, max) {
     const S = this.plane; if (!S || S.down || b.s.team !== this.def) return false; const t = ell(S, b, dx, dy, dz, PE); if (t > max) return false;
     S.hp -= this.m.combat.dmgAt(b.S, b.dist + t) * b.s.mod.dmg * (b.s.isPlayer ? 1 : 0.25); S.hit = G.time; ev.emit('airHit', b.s, { x: b.x + dx * t, y: b.y + dy * t, z: b.z + dz * t }); b.s.stHits = (b.s.stHits || 0) + 1; if (S.hp <= 0) { S.hp = 0; S.down = 1e-3; S.vy = 0; S.ready = false; this.m.award(b.s, 800, '수송기 격추', 'op'); this.lostCraft('planeDown', b.s); } return true;
   }
-  // 방어군 봇이 손이 빌 때 쏠 큰 표적: 둘에 하나는 육상함, 넷에 하나는 하늘
-  mark(s) { if (this.isAtk(s) || this.phase !== 'fight') return null; const T = this.tank, p = s.pos; if (T && !T.down && s.idx % 2 === 0 && hypot2(T.x - p.x, T.z - p.z) < 60) return { x: T.x, y: T.y + 1.4, z: T.z, tank: true }; if (s.idx % 4 !== 1) return null; const W = this.wing, A = this.air && !this.air.leave ? this.air : this.plane && !this.plane.leave ? this.plane : W && W.on ? W.lead : null; return A && !A.down && hypot2(A.x - p.x, A.z - p.z) < 80 ? { x: A.x, y: A.y - 1.5, z: A.z } : null; }
+  // 방어군 봇이 손이 빌 때 쏠 큰 표적: 가까운 드론 먼저, 둘에 하나는 육상함과 열차, 넷에 하나는 하늘
+  mark(s) {
+    if (this.isAtk(s) || this.phase !== 'fight') return null; const p = s.pos, rk = s.weps[1] && s.weps[1].s.boom; if (this.swarm && !rk) { const d = this.swarm.near(p, s.idx % 2 ? 24 : 40); if (d) return { x: d.x, y: d.y, z: d.z, drone: true }; }
+    if (rk || s.idx % 2 === 0) { let b = null, bd = 66; for (const T of this.tanks) if (!T.down) { const d = hypot2(T.x - p.x, T.z - p.z); if (d < bd) { bd = d; b = { x: T.x, y: T.y + 1.4, z: T.z, tank: true }; } } if (this.train) { const c = this.train.near(p); if (c && hypot2(c.x - p.x, c.z - p.z) < bd) b = { ...c, tank: true }; } if (b) return b; } if (s.idx % 4 !== 1) return null; const W = this.wing, A = this.air && !this.air.leave ? this.air : this.plane && !this.plane.leave ? this.plane : W && W.on ? W.lead : null; return A && !A.down && hypot2(A.x - p.x, A.z - p.z) < 80 ? { x: A.x, y: A.y - 1.5, z: A.z } : null;
+  }
+  // 총알이 지나는 길에 육상함·열차·드론이 있으면 가장 가까운 것이 맞는다. 공격군 봇의 총알은 자기편 기계를 그냥 지나간다
+  armorShot(b, dx, dy, dz, max) {
+    if (!this.tanks.length && !this.train && !this.swarm) return false; const mine = b.s.team === this.atk; if (mine && !b.s.isPlayer) return false; let h = null, o = null; const t = (q, r) => { if (r && (!h || r.t < h.t)) { h = r; o = q; } }; for (const T of this.tanks) t(T, T.ray(b.x, b.y, b.z, dx, dy, dz, max)); if (this.train) t(this.train, this.train.ray(b.x, b.y, b.z, dx, dy, dz, max)); if (this.swarm && !mine) t(this.swarm, this.swarm.ray(b.x, b.y, b.z, dx, dy, dz, max, !b.s.isPlayer)); if (!h) return false; this.hitT = h.t; o.take(b, h, dx, dy, dz); return true;
+  }
+  armorBoom(x, y, z, r, dmg, s, wep) { const B = WEAPONS[wep] && WEAPONS[wep].boom; if (B && B.at) dmg *= B.at; for (const T of this.tanks.slice()) T.boom(x, y, z, r, dmg, s); if (this.train) this.train.boom(x, y, z, r, dmg, s); if (this.swarm) this.swarm.boom(x, y, z, r, dmg, s); }
   // ── 표시 ──
   markers() { if (this.phase === 'brief') return []; const lock = this.phase !== 'fight', A = this.atk; return this.cur.o.map((f) => ({ x: f.x, y: f.y + 2.8, z: f.z, r: f.r, label: f.n, name: f.name, team: f.own, prog: f.own === A ? 1 - f.v : f.v, cap: f.own === A ? this.def : A, contest: f.contest, up: f.up, lock })); }
 }
-const _r = new RayHit(), PE = [[1.9, 2, 11.5, 0, 0], [14.5, 0.75, 2, -0.7, -1.6], [4.6, 0.6, 1.3, 0.8, 10]], LIGHT = ['mp7', 'r870', 'p90', 'mp5', 'saiga', 'vector'];
+const _r = new RayHit(), PE = [[1.9, 2, 11.5, 0, 0], [14.5, 0.75, 2, -0.7, -1.6], [4.6, 0.6, 1.3, 0.8, 10]];

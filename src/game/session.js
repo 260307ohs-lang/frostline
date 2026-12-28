@@ -15,13 +15,14 @@ import { AutoPilot } from './auto.js';
 import { FX } from '../engine/fx.js';
 import { Train } from './train.js';
 import { Replay } from './replay.js';
+import { FlareView } from './forceview.js';
 import { OpView } from './opview.js';
 import { Cine } from './cine.js';
 const lv = [0, 0, 0, 1], rh = new RayHit(), V = new THREE.Vector3(), V2 = new THREE.Vector3();
 export const vfov = (h) => (2 * Math.atan(Math.tan((h * DEG) / 2) / (16 / 9))) / DEG;
 export class Session {
   constructor(R, inp, audio, set) {
-    this.R = R; this.inp = inp; this.au = audio; this.set = set; this.fx = new FX(R); this.vm = new ViewModel(R); this.vm.setTex(this.fx.tex); this.fx.vm = this.vm; this.ctl = new Controller(inp, set); this.auto = new AutoPilot(inp, this.ctl); this.state = 'none'; this.chars = []; this.cor = new Corpses(R.scene, 14); this.ts = 1; this.t = 0; this.camRoll = 0; this.deadT = 0; this.camP = new THREE.Vector3(); this.perf = { sim: 0, view: 0, draw: 0 }; this.sunV = 1; this.menuCam = 0; this.rp = new Replay(this); this.op = new OpView(this); this.cine = new Cine(this); this.hook();
+    this.R = R; this.inp = inp; this.au = audio; this.set = set; this.fx = new FX(R); this.vm = new ViewModel(R); this.vm.setTex(this.fx.tex); this.fx.vm = this.vm; this.vm.au = audio; this.ctl = new Controller(inp, set); this.auto = new AutoPilot(inp, this.ctl); this.state = 'none'; this.chars = []; this.cor = new Corpses(R.scene, 14); this.ts = 1; this.t = 0; this.camRoll = 0; this.deadT = 0; this.camP = new THREE.Vector3(); this.perf = { sim: 0, view: 0, draw: 0 }; this.sunV = 1; this.menuCam = 0; this.rp = new Replay(this); this.op = new OpView(this); this.fv = new FlareView(this); this.cine = new Cine(this); this.hook();
   }
   async load(id, onP = () => {}) {
     if (this.L && this.L.def.id === id) { this.V.restore(); return; } if (this.V) this.V.dispose(); this.clearMatch(); this.fx.reset(); const L = await loadMap(id, 'frostline', onP); this.L = G.mapL = L; this.V = await buildView(L, this.R.scene, this.R.r, onP); L.kit.chunks = new Map(); this.R.theme(L.def.sky); this.fx.theme(L.def.sky, this.R.q.snow); G.map = L.def; G.world = L.world; G.nav = L.nav; this.minimap = null; if (this.train) { this.train.dispose(); this.train = null; } if (L.def.train) this.train = new Train(this.R.scene, L.def.train); if (L.def.amb) this.au.need(); await onP(0.95, '조준경 닦는 중'); await this.warm();
@@ -29,7 +30,7 @@ export class Session {
   async warm() { // 첫 프레임 끊김을 없애기 위해 셰이더를 미리 컴파일
     const R = this.R; R.vs.environment = R.scene.environment; R.vs.environmentIntensity = R.scene.environmentIntensity; try { await R.r.compileAsync(R.scene, R.cam); await R.r.compileAsync(R.vs, R.vcam); } catch (e) { /* 무시 */ }
   }
-  clearMatch() { this.cine.stop(); this.cine.fin = false; this.rp.clear(); this.op.clear(); this.spec = null; for (const c of this.chars) c.dispose(); this.chars = []; this.cor.clear(); if (this.auto.on) this.auto.detach(); this.match = null; G.match = null; G.soldiers = []; G.player = null; G.mode = null; }
+  clearMatch() { this.cine.stop(); this.cine.fin = false; this.rp.clear(); this.op.clear(); this.fv.clear(); this.spec = null; for (const c of this.chars) c.dispose(); this.chars = []; this.cor.clear(); if (this.auto.on) this.auto.detach(); this.match = null; G.match = null; G.soldiers = []; G.player = null; G.mode = null; }
   begin(o) {
     this.clearMatch(); this.V.restore(); this.fx.reset(); this.o = o; const m = (this.match = new Match(o)); this.chars = G.soldiers.map((s) => { const c = new CharView(this.R.scene, s); s.view = c; if (s.isPlayer) this.pv = c; return c; }); this.pv.mesh.material = shadowOnly; this.pv.ghost = shadowOnly; this.state = 'deploy'; this.ts = 1; this.deadT = 0; this.fx.on = true; this.au.on = true; this.third = false; this.shotsFrom = []; this.hurtDir = []; this.op.begin(m.mode); ev.emit('matchStart', m); return m;
   }
@@ -82,8 +83,8 @@ export class Session {
   after(dt, k) {
     const s = G.player, R = this.R, cam = R.cam, F = R.fx;
     F.hurt = damp(F.hurt, 0, 3.4, dt); if (s && s.blind > 0.4) F.flash = Math.max(F.flash, Math.min(1, s.blind * 0.8)); F.flash = Math.max(0, F.flash - dt * 0.8); F.fade = damp(F.fade, this.fade || 0, 10, dt); for (let i = this.hurtDir.length - 1; i >= 0; i--) if ((this.hurtDir[i].t -= dt) <= 0) this.hurtDir.splice(i, 1);
-    cam.updateMatrixWorld(); const c = cam.position; sampleVol(this.L, c.x, c.y, c.z, lv); const sd = U.sunDir.value, sv = lv[3] > 0.08 && !G.world.blocked(c.x, c.y, c.z, c.x + sd.x * 60, c.y + sd.y * 60, c.z + sd.z * 60, MASK.SIGHT) ? 1 : 0; this.sunV = damp(this.sunV, sv, 9, dt); this.lvS = this.lvS || lv.slice(); for (let i = 0; i < 4; i++) this.lvS[i] = damp(this.lvS[i], lv[i], 8, dt); R.setVMLight(this.lvS, this.sunV); this.au.ind = damp(this.au.ind, 1 - clamp01(this.lvS[3] * 1.6), 4, dt);
-    for (const v of this.chars) { if (!this.rp.on) v.hidden = this.cine.on && !v.s.chute; v.update(dt, cam); } this.cor.update(dt); this.op.update(dt); this.fx.update(dt, cam); this.au.listen(cam, Math.max(dt, 1e-4)); this.ctl.mdx = damp(this.ctl.mdx, 0, 26, Math.max(dt, 1 / 240)); this.ctl.mdy = damp(this.ctl.mdy, 0, 26, Math.max(dt, 1 / 240)); this.tags(dt); void k;
+    cam.updateMatrixWorld(); const c = cam.position; sampleVol(this.L, c.x, c.y, c.z, lv); const sd = this.R.litDir || U.sunDir.value, sv = lv[3] > 0.08 && !G.world.blocked(c.x, c.y, c.z, c.x + sd.x * 60, c.y + sd.y * 60, c.z + sd.z * 60, MASK.SIGHT) ? 1 : 0; this.sunV = damp(this.sunV, sv, 9, dt); this.lvS = this.lvS || lv.slice(); for (let i = 0; i < 4; i++) this.lvS[i] = damp(this.lvS[i], lv[i], 8, dt); R.setVMLight(this.lvS, this.sunV); this.au.ind = damp(this.au.ind, 1 - clamp01(this.lvS[3] * 1.6), 4, dt);
+    for (const v of this.chars) { if (!this.rp.on) v.hidden = this.cine.on && !v.s.chute; v.update(dt, cam); } this.cor.update(dt); this.op.update(dt); this.fv.update(dt); this.fx.update(dt, cam); this.au.listen(cam, Math.max(dt, 1e-4)); this.ctl.mdx = damp(this.ctl.mdx, 0, 26, Math.max(dt, 1 / 240)); this.ctl.mdy = damp(this.ctl.mdy, 0, 26, Math.max(dt, 1 / 240)); this.tags(dt); void k;
   }
   tags(dt) { // 인식표 회수 모드의 떠 있는 표
     const M = G.mode; if (!M || !M.tags) { if (this.tagM) for (const m of this.tagM.values()) m.visible = false; return; } this.tagM = this.tagM || new Map(); const seen = new Set(); for (const g of M.tags) { seen.add(g.id); let m = this.tagM.get(g.id); if (!m) { m = new THREE.Mesh(tagGeo, g.team === 0 ? tagB : tagO); m.castShadow = true; this.R.scene.add(m); this.tagM.set(g.id, m); } m.position.set(g.x, g.y + 0.35 + Math.sin(this.t * 2.4 + g.id) * 0.08, g.z); m.rotation.y += dt * 2.2; } for (const [id, m] of this.tagM) if (!seen.has(id)) { this.R.scene.remove(m); this.tagM.delete(id); }

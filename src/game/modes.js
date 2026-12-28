@@ -3,7 +3,7 @@ import { G, ev } from '../core/g.js';
 import { hypot2, clamp, lerp } from '../core/math.js';
 import { MASK } from '../engine/physics.js';
 import { SKILL } from './bot.js';
-import { CLASSES, SECONDARY } from './weapons.js';
+import { CLASSES, SIDEARMS } from './weapons.js';
 import { Base, poiGoal, enemyCenter } from './modebase.js';
 import { Operation } from './operation.js';
 export class TDM extends Base {
@@ -93,7 +93,7 @@ export class Survival extends Base {
   gear(s) {
     if (s.team === 0) return s.isPlayer ? this.m.lo : s.loadout; const r = this.r, k = s.kind || 'g'; if (k === 'g') { s.loadout = this.m.botLoadout(s, r, r.pick([0, 0, 1, 1, 3])); s.loadout.grenade = r.pick(['frag', 'smoke', 'snowball', 'snowball']); return s.loadout; }
     const cls = k === 'r' ? 'scout' : k === 's' ? 'recon' : 'support', prim = k === 'r' ? r.pick([...CLASSES.scout.prim, 'r870']) : k === 's' ? r.pick(['mosin', 'sks', 'svd']) : k === 'b' ? 'pkm' : r.pick(['rpk', 'm60', 'r870', 'saiga', 'dp28']);
-    return (s.loadout = { cls, primary: prim, secondary: r.pick(SECONDARY), melee: k === 'r' ? r.pick(['iceaxe', 'fireaxe', 'shovel', 'kukri']) : 'knife', grenade: k === 'b' ? 'frag' : 'smoke', att: {}, camo: { [prim]: k === 'b' ? 'ember' : 'none' } });
+    return (s.loadout = { cls, primary: prim, secondary: r.pick(SIDEARMS), melee: k === 'r' ? r.pick(['iceaxe', 'fireaxe', 'shovel', 'kukri']) : 'knife', grenade: k === 'b' ? 'frag' : 'smoke', att: {}, camo: { [prim]: k === 'b' ? 'ember' : 'none' } });
   }
   onSpawn(s) {
     if (s.team === 0) { this.buff(s); return; } const K = KIND[s.kind || 'g'], n = this.wave, big = s.kind === 'b' && n === this.total, d = { easy: 0.8, normal: 1, hard: 1.15, elite: 1.3 }[this.m.o.difficulty] || 1;
