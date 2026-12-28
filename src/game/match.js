@@ -9,7 +9,7 @@ import { Combat } from './combat.js';
 import { ALL_MODES as MODES } from './modes.js';
 import { CLASSES, WEAPONS, SECONDARY, ATTACH, ATT_SLOTS, attAllowed } from './weapons.js';
 export const TEAM = [{ name: '프로스트', color: '#58c4ff', short: 'FROST' }, { name: '엠버', color: '#ff8a3d', short: 'EMBER' }];
-const NAMES = ['북풍', '눈보라', '설표', '흰여우', '고드름', '백야', '서리꽃', '함박눈', '진눈깨비', '빙하', '한파', '설원늑대', '칼바람', '눈사태', '순록', '흑곰', '동장군', '얼음송곳', '화톳불', '불씨', '숯댕이', '군고구마', '핫팩', '호빵', '난로', '모닥불', '귤껍질', '붕어빵', '털장갑', '목도리', '썰매개', '부엉이', '삭풍', '상고대', '눈송이', '폭설'];
+const NAMES = ['북풍', '눈보라', '설표', '흰여우', '고드름', '백야', '서리꽃', '함박눈', '진눈깨비', '빙하', '한파', '설원늑대', '칼바람', '눈사태', '순록', '흑곰', '동장군', '얼음송곳', '화톳불', '불씨', '숯댕이', '군고구마', '핫팩', '호빵', '난로', '모닥불', '귤껍질', '붕어빵', '털장갑', '목도리', '썰매개', '부엉이', '삭풍', '상고대', '눈송이', '폭설', '성에', '눈꽃', '한겨울', '눈사람', '얼음장', '두루미', '스라소니', '눈토끼', '시베리아', '알래스카', '장작', '연탄', '아랫목', '군밤', '어묵탕', '손난로', '벽난로', '솜이불', '귀마개', '방한화'];
 const BLADES = ['knife', 'knife', 'knife', 'bayonet', 'bayonet', 'iceaxe', 'candy', 'kukri', 'karambit', 'shovel', 'hockey', 'icicle', 'hwando', 'fireaxe'];
 export class Match {
   constructor(o) {
@@ -49,16 +49,16 @@ export class Match {
   spawnSpot(s, opt) {
     const N = G.nav, r = this.rng, M = G.map, en = G.soldiers.filter((e) => e.alive && e.team !== s.team), fr = G.soldiers.filter((e) => e.alive && e.team === s.team && e !== s); let best = -1, bs = -1e9;
     const cand = []; if (opt && opt.mate) { for (let i = 0; i < 5; i++) cand.push([N.randomNear(r, opt.mate.pos.x, opt.mate.pos.y, opt.mate.pos.z, 4, 5), 30]); }
-    else { const Z = M.spawns[s.team]; for (let i = 0; i < 8; i++) { const z = r.pick(Z); cand.push([N.randomNear(r, z.x, z.y || 0, z.z, z.r || 5, 6), 4]); } if (!(opt && opt.base) && G.time > 5) { for (let i = 0; i < 5 && fr.length; i++) { const f = r.pick(fr); if (G.time - f.lastHurt > 4) cand.push([N.randomNear(r, f.pos.x, f.pos.y, f.pos.z, 7, 5), 10]); } for (let i = 0; i < 4; i++) { const p = r.pick(M.pois); cand.push([N.randomNear(r, p.x, p.y || 0, p.z, p.r || 4, 4), -6]); } } }
+    else { const Z = this.mode.base ? this.mode.base(s.team) : M.spawns[s.team]; for (let i = 0; i < 8; i++) { const z = r.pick(Z); cand.push([N.randomNear(r, z.x, z.y || 0, z.z, z.r || 5, 6), 4]); } if (!(opt && opt.base) && G.time > 5) { for (let i = 0; i < 5 && fr.length; i++) { const f = r.pick(fr); if (G.time - f.lastHurt > 4) cand.push([N.randomNear(r, f.pos.x, f.pos.y, f.pos.z, 7, 5), 10]); } for (let i = 0; i < 4; i++) { const p = r.pick(M.pois); cand.push([N.randomNear(r, p.x, p.y || 0, p.z, p.r || 4, 4), -6]); } } }
     for (const [k, b] of cand) { if (k < 0) continue; const x = N.px(k), y = N.Y[k], z = N.pz(k); let md = 1e9, see = 0; for (const e of en) { const d = hypot2(e.pos.x - x, e.pos.z - z); if (d < md) md = d; if (d < 60 && !G.world.blocked(e.pos.x, e.pos.y + 1.5, e.pos.z, x, y + 1.3, z, MASK.SIGHT)) see++; } let v = b + Math.min(45, md) - see * 26 + r.next() * 6; if (md < 14) v -= 50; for (const f of fr) if (hypot2(f.pos.x - x, f.pos.z - z) < 1.2) v -= 15; if (v > bs) { bs = v; best = k; } }
     if (best < 0) best = N.random(r); const p = N.pos(best); let yaw = Math.atan2(p.x, p.z); if (en.length) { let nx = 0, nz = 0; for (const e of en) { nx += e.pos.x; nz += e.pos.z; } nx /= en.length; nz /= en.length; yaw = Math.atan2(-(nx - p.x), -(nz - p.z)); } p.yaw = wrapPi(yaw); return p;
   }
-  place(s, opt) { const p = (this.mode.spot && this.mode.spot(s)) || this.spawnSpot(s, opt); if (this.mode.onSpawn) this.mode.onSpawn(s); s.spawn(p.x, p.y + 0.02, p.z, p.yaw); if (s.brain) s.brain.onSpawn(); if (this.mode.spawned) this.mode.spawned(s); }
+  place(s, opt) { const p = (this.mode.spot && this.mode.spot(s, opt)) || this.spawnSpot(s, opt); if (this.mode.onSpawn) this.mode.onSpawn(s); s.spawn(p.x, p.y + 0.02, p.z, p.yaw); if (s.brain) s.brain.onSpawn(); if (this.mode.spawned) this.mode.spawned(s); }
   spawnBot(s) { s.equip(this.mode.gear ? this.mode.gear(s) : s.loadout); this.place(s); }
   spawnPlayer(lo, opt) { const s = G.player; this.lo = lo; s.equip(this.mode.gear ? this.mode.gear(s) : lo); s.cls = lo.cls || 'assault'; this.place(s, opt); return s; }
   // ── 피해 / 처치 ──
   damage(v, amt, src, info) {
-    if (!v.alive || this.over || amt <= 0 || (G.test && G.test.god && v.isPlayer)) return; if (G.time - v.spawnT < 1.2 && src && G.time - v.lastShot > 5) amt *= 0.25;
+    if (!v.alive || this.over || amt <= 0 || (G.cine && v.isPlayer) || (G.test && G.test.god && v.isPlayer)) return; if (G.time - v.spawnT < 1.2 && src && G.time - v.lastShot > 5) amt *= 0.25;
     v.hp -= amt; v.lastHurt = G.time; if (src && src !== v) { v.dmgFrom.set(src.id, (v.dmgFrom.get(src.id) || 0) + amt); if (v.brain) v.brain.onHurt(src); } ev.emit('hurt', v, amt, src, info); if (src && src !== v) ev.emit('hit', src, v, amt, info, v.hp <= 0); if (v.hp <= 0) this.kill(v, src, info);
   }
   kill(v, k, info) {

@@ -104,6 +104,7 @@ export class Soldier {
     if (this.air > 0.9 || this.stance === 2) return false;
     let hit = w.raycast(p.x, p.y + 0.62, p.z, dx, 0, dz, 0.95, MASK.MOVE, rh); if (!hit) hit = w.raycast(p.x, p.y + 1.15, p.z, dx, 0, dz, 0.95, MASK.MOVE, rh); if (!hit || rh.terrain || Math.abs(rh.ny) > 0.5) return false;
     if (rh.col && rh.col.noVault) return false;
+    const T = rh.t; if (w.raycast(p.x, p.y + 1.45, p.z, dx, 0, dz, T + 0.55, MASK.MOVE, rh) && rh.col && rh.col.breakable && rh.col.onHit) rh.col.onHit(rh.col, null, 50); rh.t = T; // 창틀을 넘을 때 유리를 깬다
     const ax = p.x + dx * (rh.t + 0.22), az = p.z + dz * (rh.t + 0.22), y0 = p.y + 2.2; if (!w.raycast(ax, y0, az, 0, -1, 0, 1.75, MASK.MOVE, rh) || rh.ny < 0.7) return false;
     const top = y0 - rh.t, dh = top - p.y; if (dh < 0.45 || dh > 2.05) return false;
     if (w.overlap(p.x, top + 0.03, p.z, 1.02, 0.26) || w.overlap(ax, top + 0.05, az, 1.02, 0.26)) return false; if (w.overlap(ax, top + 0.05, az, 1.8, 0.28)) { this.stance = 1; this.h = 1.02; this.duckT = 0.55; }

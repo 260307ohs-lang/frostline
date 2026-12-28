@@ -30,6 +30,7 @@ export class Combat {
         const hx = b.x + dx * best, hy = b.y + dy * best, hz = b.z + dz * best; b.s.stHits = (b.s.stHits || 0) + 1; ev.emit('hitBody', b.s, tgt, { x: hx, y: hy, z: hz, dx, dy, dz, part, dmg });
         this.m.damage(tgt, dmg, b.s, { part, wep: b.W.id, dist: d, dx, dy, dz, wall: b.wall }); return false;
       }
+      if (this.m.mode.air && this.m.mode.hitAir(b, dx, dy, dz, best)) return false;
       if (!hit) { b.x += dx * left; b.y += dy * left; b.z += dz * left; b.dist += left; break; }
       const c = rh.col, t = rh.t; b.x += dx * t; b.y += dy * t; b.z += dz * t; b.dist += t; left -= t;
       ev.emit('impact', b, { x: b.x, y: b.y, z: b.z, nx: rh.nx, ny: rh.ny, nz: rh.nz, fx: c ? c.mat.fx : G.world.surfMat(b.x, b.z).fx, col: c, dx, dy, dz });

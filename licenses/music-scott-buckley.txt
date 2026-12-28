@@ -1,0 +1,11 @@
+오퍼레이션 음악 / Operation music
+
+'Uprising', 'Song Of The Forge', 'Juggernaut', 'Fate and Fortune', 'Victor Lux', 'This Too Shall Pass'
+by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Full text: https://creativecommons.org/licenses/by/4.0/legalcode
+
+Changes: excerpts were cut, joined into loops and compressed to AAC (src/engine/music/*.aac, made by tools/music.mjs).
+변경: 일부 구간을 잘라 반복 구간으로 이어 붙이고 AAC로 압축함.

@@ -4,6 +4,7 @@ import { LAYER, SCALE, PHYS, TINT } from './layers.js';
 const layerOf = (m) => { const i = LAYER[m]; if (i === undefined) throw new Error('없는 재질: ' + m); return i; }; // 없는 재질은 하얗게 타오르므로 바로 알린다
 import { clamp, clamp01, lerp, smooth, fbm, pnoise, hypot2 } from '../core/math.js';
 import { addProps } from './props2.js';
+import { addWar } from './maps/war.js';
 const CH = 32;
 const hex = (c) => (Array.isArray(c) ? c : [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255]);
 const WHITE = [1, 1, 1];
@@ -175,7 +176,7 @@ export class Kit {
   stove(x, y, z, yaw = 0, H = 3) { this.push(x, y, z, yaw); this.box('plain', 0, 0.16, 0, 0.8, 0.75, 0.7, { color: 0x26282b, bev: 0.04, snow: false, phys: 'metal' }); this.box('glow', 0, 0.32, 0.355, 0.42, 0.3, 0.01, { color: 0xff7a26, glow: 1, col: false, snow: false }); this.cyl('plain', 0, 0.9, -0.1, 0.09, H - 0.9, { color: 0x303235, seg: 8, col: false, snow: false }); this.box('rock', 0, 0, 0, 1.1, 0.1, 1, { col: false, snow: false }); this.lamp(0, 0.8, 0.6, 0xff8a3c, 1.1, 6); this.pop(); }
   ceilLamp(x, y, z, o = {}) { this.box('plain', x, y - 0.1, z, o.w || 1.2, 0.08, 0.22, { color: 0x4a4f54, col: false, snow: false }); this.box('glow', x, y - 0.13, z, (o.w || 1.2) - 0.08, 0.03, 0.16, { color: o.color || 0xfff1d6, glow: 1, col: false, snow: false }); this.lamp(x, y - 0.5, z, o.color || 0xffe6bd, o.p || 0.9, o.r || 8); }
 }
-addProps(Kit);
+addProps(Kit); addWar(Kit);
 export function segDist(pts, x, z) { let b = 1e9, bi = 0; for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az, t = clamp01(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)), d = hypot2(x - ax - dx * t, z - az - dz * t); if (d < b) { b = d; bi = i; } } return [b, bi]; }
 import { ev, G } from '../core/g.js';
 function breakGlass(c, b, dmg) { if (c.dead) return; c.dead = true; c.glass.broken = true; ev.emit('glass', c.glass, b); void dmg; }

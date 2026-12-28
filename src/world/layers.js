@@ -6,3 +6,5 @@ export const SCALE = { snow: 3, packed: 3, rock: 4, ice: 6, asphalt: 4, concrete
 export const PHYS = { snow: 'snow', packed: 'snow', rock: 'rock', ice: 'ice', asphalt: 'concrete', concrete: 'concrete', planks: 'wood', logs: 'wood', corrugated: 'thinmetal', panel: 'thinmetal', brick: 'brick', woodfloor: 'wood', shingle: 'wood', fabric: 'fabric', plaster: 'wood', bark: 'wood', needles: 'foliage', grate: 'metal', tile: 'concrete', plain: 'metal', cobble: 'concrete', rust: 'metal', glow: 'glass', carpet: 'fabric', chain: 'metal' };
 // 색을 지정하지 않았을 때의 기본 색조(텍스처는 거의 무채색이다)
 export const TINT = { planks: 0xa98258, logs: 0x94704c, woodfloor: 0xa27a50, shingle: 0x5f656f, bark: 0x5f4a39, brick: 0xa8604c, needles: 0x2f4a38, carpet: 0x7a3030, cobble: 0x9aa0a6, rock: 0x959da5, rust: 0xa0623c };
+// 다듬은 돌: 벽돌 그림을 크게 늘려 성벽 돌로 쓴다
+LAYER.ashlar = LAYER.brick; SCALE.ashlar = 4.6; PHYS.ashlar = 'brick';

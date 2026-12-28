@@ -24,7 +24,32 @@
 - 위쪽 점수를 누르면 점수판, 왼쪽 위 지도를 누르면 큰 지도
 - 터치 감도, 버튼 크기, 조준 보조, 자동 발사, 진동은 설정 > 휴대폰
 
-## 맵 10곳
+## 오퍼레이션
+
+웅장한 관현악과 함께 벌이는 대규모 공격·방어 작전입니다. 메뉴에서 교전 방식을 **오퍼레이션**으로 고르세요.
+
+- 공격군은 대대 셋으로 구역을 하나씩 빼앗습니다. 병력이 바닥나면 대대가 전멸하고, 다음 대대가 도착합니다. 방어군은 셋을 모두 막아 내면 이깁니다.
+- 구역의 목표(A, B, C)를 모두 차지하면 전선이 앞으로 옮겨 가고 병력이 일부 채워집니다.
+- 둘째 대대에는 포격 지원이, 셋째 대대에는 **장갑 비행선 눈고래**가 따라옵니다. 방어군은 비행선을 총으로 격추할 수 있습니다.
+- 공격과 방어를 고를 수 있고, 인원은 12 대 12, 16 대 16, 20 대 20 중에서 고릅니다(휴대폰은 8, 10, 12).
+- 작전 여섯 개가 두 막씩 이어집니다. 1막을 마치면 결과 화면에서 다음 막으로 넘어갑니다.
+- 작전 설명, 돌격 준비, 증원, 비행선 도착, 승리, 패배 장면이 나옵니다. Space(휴대폰은 화면 터치)로 건너뛰고, 설정 > 조작에서 끌 수 있습니다.
+
+| 작전 | 1막 | 2막 |
+| --- | --- | --- |
+| 서리 왕관 작전 | **겨울 전선** | **서리 왕관 성채** |
+| 백야 작전 | 화이트아웃 기지 | 푸른 빙하굴 |
+| 붉은 철길 작전 | 노을 조차장 | 얼어붙은 항구 |
+| 고요한 밤 작전 | 산타 마을 | 크리스마스 백화점 |
+| 영하 28도 작전 | 한파 특보 도심 | 눈꽃 축제 |
+| 은빛 능선 작전 | 눈꽃마을 | 은빛 스키장 |
+
+굵은 글씨 두 곳은 오퍼레이션 전용 대형 전장입니다. 겨울 전선은 참호와 무인지대에서 시작해 폐허가 된 마을을 지나 사령부 저택까지, 서리 왕관 성채는 골짜기와 언 강을 건너 산 위의 성까지 이어집니다. 구역은 다섯 개씩입니다.
+
+## 맵 12곳
+
+위의 전용 전장 두 곳과 아래 열 곳입니다. 열 곳은 모든 모드에서 고를 수 있습니다.
+
 
 | 맵 | 특징 |
 | --- | --- |
@@ -64,7 +89,7 @@
 자동 조종이 스스로 출격해 맵을 돌아가며 플레이합니다. F9로 자동 조종을 켜고 끕니다. 내 기록은 바뀌지 않습니다.
 
 주소 뒤에 붙이는 값: `?test=1`(시험 계정) `&seed=1234` `&auto=1`(자동 조종) `&play=1`(바로 시작)
-`&map=station|village|railyard|xmas|harbor|city|mall|resort|glacier|fest` `&mode=tdm|dom|koth|kc|gg|surv` `&diff=easy|normal|hard|elite` `&n=8`(팀 인원) `&god=1`(무적) `&touch=1|0`(휴대폰 조작 켜기/끄기)
+`&map=station|village|railyard|xmas|harbor|city|mall|resort|glacier|fest|front|citadel` `&mode=op|tdm|dom|koth|kc|gg|surv` `&side=atk|def`(오퍼레이션 공격/방어) `&diff=easy|normal|hard|elite` `&n=8`(팀 인원) `&god=1`(무적) `&touch=1|0`(휴대폰 조작 켜기/끄기)
 
 ## 코드를 고칠 때
 
@@ -75,10 +100,17 @@ npm install
 npm run build      # src 를 FROSTLINE.html 한 파일로 묶기
 npm test           # 전체 점검 (npm test -- input 처럼 일부만도 가능)
 npm run sim -- village kc 7 240   # 화면 없이 경기 한 판: 맵, 모드, 시드, 초
+node tools/music.mjs <원곡 폴더>   # 오퍼레이션 음악을 원곡에서 다시 자르기
 ```
 
 - `src/core` 난수, 입력, 저장 / `src/engine` 물리, 렌더러, 재질, 효과, 소리
-- `src/world` 맵 제작 도구, 길찾기, 맵 10종 / `src/game` 무기, 병사, 봇, 모드, 자동 조종 / `src/ui` 메뉴와 HUD
+- `src/world` 맵 제작 도구, 길찾기, 맵 12종 / `src/game` 무기, 병사, 봇, 모드, 자동 조종 / `src/ui` 메뉴와 HUD
+
+## 오퍼레이션 음악
+
+작곡가 Scott Buckley의 곡을 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)에 따라 씁니다. 장면에 맞게 일부를 잘라 이어 붙이고 압축했습니다. 게임 안에서는 설정 > 소리에 표시됩니다.
+
+- 'Uprising', 'Song Of The Forge', 'Juggernaut', 'Fate and Fortune', 'Victor Lux', 'This Too Shall Pass' by Scott Buckley – released under CC-BY 4.0. [www.scottbuckley.com.au](https://www.scottbuckley.com.au)
 
 ## 사용한 오픈소스
 

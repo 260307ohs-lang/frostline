@@ -14,7 +14,11 @@ import mall from './maps/mall.js';
 import glacier from './maps/glacier.js';
 import resort from './maps/resort.js';
 import fest from './maps/fest.js';
-export const MAPS = { station, village, railyard, xmas, harbor, city, mall, resort, glacier, fest };
+import front from './maps/front.js';
+import citadel from './maps/citadel.js';
+export const MAPS = { station, village, railyard, xmas, harbor, city, mall, resort, glacier, fest, front, citadel };
+// 오퍼레이션에서만 쓰는 대형 맵(op: true)은 다른 모드의 목록에 넣지 않는다
+export const mapList = (op) => Object.values(MAPS).filter((m) => op || !m.op);
 export const STEP = 1;
 export async function loadMap(id, seed, onP = () => {}) {
   const def = MAPS[id] || MAPS.station, w = new World(def.half + 8), tm = {}; let t = now(); const lap = (n) => { tm[n] = Math.round(now() - t); t = now(); };

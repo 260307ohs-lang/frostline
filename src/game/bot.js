@@ -40,7 +40,7 @@ export class Brain {
     if (b && b !== this.tgt) { const fresh = !this.tgt || G.time - this.tgt.seen > 1.5; this.seenT = G.time + (fresh ? this.sk.react * this.rng.range(0.8, 1.3) : this.sk.react * 0.45); const a = this.rng.next() * 6.283, k = this.sk.err * (1.6 + b.d / 60) * DEG; this.ex = Math.cos(a) * k * 1.6; this.ey = Math.sin(a) * k; this.headAim = this.rng.chance(this.sk.head); this.tgt = b; }
     if (!b && this.tgt && (G.time - this.tgt.seen > 4.5 || !this.tgt.e.alive)) this.tgt = null;
   }
-  setGoal(g, sprint = true) { this.goal = g; if (this.req) this.req.dead = true; this.sprintOk = sprint; this.waitPath = G.time; const me = this.s; const r = (this.req = G.nav.request({ x: me.pos.x, y: me.pos.y, z: me.pos.z }, g, this.routeSeed, (p) => { if (this.req !== r) return; this.req = null; if (!p) { this.failN++; this.goal = null; this.nextGoal = G.time + 0.4; return; } this.path = p; this.pi = 1; this.failN = 0; })); }
+  setGoal(g, sprint = true) { this.goal = g; if (this.req) this.req.dead = true; this.sprintOk = sprint; this.waitPath = G.time; const me = this.s; const r = (this.req = G.nav.request({ x: me.pos.x, y: me.pos.y, z: me.pos.z }, g, this.routeSeed, (p) => { if (this.req !== r) return; this.req = null; if (!p) { this.failN++; this.goal = null; this.nextGoal = G.time + 0.4; return; } this.path = p; this.pi = this.stuckT > 1 ? 0 : 1; this.failN = 0; })); }
   findCover(tx, ty, tz) {
     const s = this.s, N = G.nav, W = G.world; let best = null, bs = 1e9; for (let i = 0; i < 16; i++) { const k = N.randomNear(this.rng, s.pos.x, s.pos.y, s.pos.z, 9, 2); if (k < 0) continue; const x = N.px(k), y = N.Y[k], z = N.pz(k); if (Math.abs(y - s.pos.y) > 2.2) continue; if (!W.blocked(tx, ty, tz, x, y + 1.0, z, MASK.SIGHT)) continue; const d = hypot2(x - s.pos.x, z - s.pos.z), toward = hypot2(x - tx, z - tz) < 5 ? 8 : 0; const v = d + toward + (W.blocked(tx, ty, tz, x, y + 1.6, z, MASK.SIGHT) ? 1.2 : 0); if (v < bs) { bs = v; best = { x, y, z }; } } return best;
   }
@@ -112,7 +112,7 @@ export class Brain {
   // 경로 따라가기. 도착하면 true
   follow(dt, canSprint) {
     const s = this.s, now = G.time, P = this.path, c = s.cmd; if (!P) { if (this.goal && !this.req && now - this.waitPath > 1.5) this.goal = null; return false; }
-    while (this.pi < P.length) { const q = P[this.pi]; const d = dist2(s.pos, q); if (d < (q.link ? 0.45 : 0.6) && Math.abs(s.pos.y - q.y) < 1.4) { this.pi++; this.stuckN = Math.max(0, this.stuckN - 1); continue; } break; }
+    while (this.pi < P.length) { const q = P[this.pi]; const d = dist2(s.pos, q); if (d < (q.link ? 0.45 : 0.6) && Math.abs(s.pos.y - q.y) < 1.4) { this.pi++; if (!this.stuckT) this.stuckN = Math.max(0, this.stuckN - 1); continue; } break; }
     if (this.pi >= P.length) { return true; }
     const q = P[this.pi]; let dx = q.x - s.pos.x, dz = q.z - s.pos.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     // 아군과 거리 두기
