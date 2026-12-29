@@ -22,7 +22,9 @@ import dam from './maps/dam.js';
 import airbase from './maps/airbase.js';
 import capital from './maps/capital.js';
 import night from './maps/night.js';
-export const MAPS = { station, village, railyard, xmas, harbor, city, mall, resort, glacier, fest, front, citadel, coast, dam, airbase, capital, night };
+import forest from './maps/forest.js';
+import bunker from './maps/bunker.js';
+export const MAPS = { station, village, railyard, xmas, harbor, city, mall, resort, glacier, fest, front, citadel, coast, dam, airbase, capital, night, forest, bunker };
 // 오퍼레이션에서만 쓰는 대형 맵(op: true)은 다른 모드의 목록에 넣지 않는다
 export const mapList = (op) => Object.values(MAPS).filter((m) => op || !m.op);
 export const STEP = 1;

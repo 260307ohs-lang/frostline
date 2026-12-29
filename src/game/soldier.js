@@ -60,7 +60,7 @@ export class Soldier {
     if (this.chute) return this._fall(dt);
     // 자세
     let st = c.stance; const moving = Math.abs(c.mx) + Math.abs(c.mz) > 0.1;
-    if (this.suit) { c.slide = c.dive = false; if (this.isBot) c.sprint = false; } if (c.slide && this.grounded && this.slideT <= 0 && this.speed > 4.6 && this.stance === 0) { this.slideT = 1.15; const s = Math.max(this.speed, 5) , k = Math.min(9.2, s + 2.6) / s; v.x *= k; v.z *= k; ev.emit('slide', this); }
+    if (this.suit || this.sh > 0) { c.slide = c.dive = false; if (this.isBot) c.sprint = false; } if (c.slide && this.grounded && this.slideT <= 0 && this.speed > 4.6 && this.stance === 0) { this.slideT = 1.15; const s = Math.max(this.speed, 5) , k = Math.min(9.2, s + 2.6) / s; v.x *= k; v.z *= k; ev.emit('slide', this); }
     if (c.dive && this.grounded && this.speed > 4.6 && this.stance !== 2) { const s = this.speed, k = 8 / s; v.x *= k; v.z *= k; v.y = 3.1; this.grounded = false; this.air = 0.01; st = 2; ev.emit('dive', this); }
     if (this.slideT > 0) { this.slideT -= dt; st = 1; if (this.speed < 2.6 || !this.grounded) this.slideT = 0; }
     if (st < this.stance && w.overlap(p.x, p.y + 0.06, p.z, H[st] - 0.06, R - 0.04)) st = this.stance; // 머리 위가 막혀 있으면 못 일어남
@@ -97,7 +97,7 @@ export class Soldier {
     }
     const M = G.map; if (M) { const bx = M.bx - 0.5, bz = M.bz - 0.5; if (p.x > bx) { p.x = bx; v.x = Math.min(0, v.x); } if (p.x < -bx) { p.x = -bx; v.x = Math.max(0, v.x); } if (p.z > bz) { p.z = bz; v.z = Math.min(0, v.z); } if (p.z < -bz) { p.z = -bz; v.z = Math.max(0, v.z); } }
     this.speed = Math.hypot(v.x, v.z);
-    if (this.grounded && this.slideT <= 0) { const d = this.speed * dt; this.stepD += d; this.walkPhase += d; const len = this.sprint ? 2.35 : st === 2 ? 1.4 : st === 1 ? 1.7 : 1.75; if (this.stepD > len) { this.stepD = 0; ev.emit('step', this, this.gmat ? this.gmat.step : 'snow', this.sprint ? 1 : st === 0 ? (this.ads > 0.5 ? 0.35 : 0.6) : 0.18); } }
+    if (this.grounded && this.slideT <= 0) { const d = this.speed * dt; this.stepD += d; this.walkPhase += d; const len = this.sprint ? 2.35 : st === 2 ? 1.4 : st === 1 ? 1.7 : 1.75; if (this.stepD > len) { this.stepD = 0; this.ftS = !this.ftS; ev.emit('step', this, this.gmat ? this.gmat.step : 'snow', this.sprint ? 1 : st === 0 ? (this.ads > 0.5 ? 0.35 : 0.6) : 0.18); } }
     // 체력 재생
     if (G.time - this.lastHurt > this.mod.rd && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + dt * 14 * this.mod.rg);
     this._weapon(dt);

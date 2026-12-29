@@ -70,6 +70,14 @@ export class Banner {
   team(t) { setFlag(this.mt, t); }
   dispose() { this.root.remove(this.g); this.g.geometry.dispose(); this.mt.dispose(); }
 }
+// 들고 다니는 군기. 깃대 방향과 바람을 매 프레임 받는다
+export class Carry {
+  constructor(root, t, o = {}) { const h = (this.h = o.h || 3.5), k = (this.k = o.k || 0.78); CLOTH = CLOTH || clothGeo(FW, FH); PM = PM || skinMaterial({}); this.root = root; this.g = new THREE.Mesh(poleGeo(h, false), PM); this.mt = flagMat(t, FW, { calm: o.calm === undefined ? 1 : o.calm, glow: o.glow }); this.c = new THREE.Mesh(CLOTH, this.mt); this.c.scale.setScalar(k); this.c.position.set(0.04, h - 0.1 - (FH * k) / 2 - (o.low || 0), 0); this.g.add(this.c); this.g.castShadow = this.c.castShadow = true; this.g.frustumCulled = this.c.frustumCulled = false; root.add(this.g); }
+  // (x, y, z) 깃대 밑동, d 깃대 방향, 천은 (wx, wz) 쪽으로 날린다
+  set(x, y, z, d, wx, wz) { this.g.position.set(x, y, z); this.g.quaternion.setFromUnitVectors(UPV, d); this.c.rotation.y = Math.atan2(-wz, wx) + Math.sin(U.uTime.value * 1.7) * 0.1; }
+  dispose() { this.root.remove(this.g); this.g.geometry.dispose(); this.mt.dispose(); }
+}
+const UPV = new THREE.Vector3(0, 1, 0);
 // 점령전 거점의 깃발: 아무도 차지하지 않은 곳에는 잿빛 천이 걸려 있다
 export class Posts {
   constructor(scene) { this.root = new THREE.Group(); scene.add(this.root); this.L = []; }

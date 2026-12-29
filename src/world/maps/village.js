@@ -10,7 +10,7 @@ const HOUSES = [
 export default {
   id: 'village', name: '눈꽃마을', sub: '산골 마을 · 오로라 뜬 밤', weather: ['−18°C', '3m/s', '90m'], bx: 72, bz: 52, half: 116, sight: 88,
   desc: '광장을 가운데 두고 집집마다 드나들며 싸우는 근접전 맵.',
-  sky: { type: 'night', moon: 1, star: 1, sun: [-0.42, 0.62, 0.38], sunColor: 0xb4ccff, sunI: 1.15, top: 0x050d22, mid: 0x0d2146, hor: 0x24406c, ground: 0x1a2c48, fog: 0x1a3052, fogSun: 0x35588c, fogD: 0.0082, amb: 0.62, hemiS: 0x7fa4e0, hemiG: 0x4c6288, expo: 1.5, snow: 0.5, wind: [0.9, 0.5], cloud: 0.12, aurora: 1.15, lampK: 7.5, envI: 0.75, sat: 1.12, rays: 0, lift: [0, 0.004, 0.012] },
+  sky: { type: 'night', moon: 1, star: 1, sun: [-0.51, 0.52, 0.39], sunColor: 0xb8dbff, sunI: 1.23, top: 0x041027, mid: 0x11375b, hor: 0x527f98, ground: 0x213550, fog: 0x284867, fogSun: 0x5987a3, fogD: 0.0088, amb: 0.57, hemiS: 0x91b5de, hemiG: 0x61768a, expo: 1.43, snow: 0.5, wind: [0.9, 0.5], cloud: 0.37, aurora: 0.94, lampK: 8.4, envI: 0.85, sat: 1.04, rays: 0, lift: [0, 0.002, 0.006] },
   menu: [{ p: [-9.5, 1.9, 19.5], t: [-6.2, 3.7, 6], fov: 52, d: [0.5, 0.12, 0.2], c: [-5.5, 13.9, 2.5] }], labels: [[0, 0, '광장'], [0, -33, '교회'], [-22, 19, '여관'], [0, 35, '개울'], [27, -13, '호빵 가게'], [-27, -13, '책방']],
   height(x, z) {
     let h = fbm(x * 0.024 + 7.3, z * 0.024 + 2.2, 4) * 2.2 + fbm(x * 0.1, z * 0.1, 2) * 0.35; h *= smooth(9, 22, hypot2(x, z)) * 0.8 + 0.2; h += 3.2 * smooth(-20, -29, z) * (1 - 0.5 * smooth(16, 44, Math.abs(x)));

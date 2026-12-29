@@ -1,3 +1,4 @@
+import * as land from '../landmarks.js';
 import { fbm, smooth, hypot2 } from '../../core/math.js';
 import village from './village.js';
 import { win, door, hole, LIT, WARM, N, near, inBox, outerForest, innerTrees, crates, booms, fenceLine, basecamp, shell, bulb } from './common.js';
@@ -48,7 +49,7 @@ export default {
     k.pop(); STALLS.forEach(([a, g, t, c], i) => { const t0 = (a / 180) * Math.PI, R2 = 15.6, x = Math.cos(t0) * R2, z = Math.sin(t0) * R2; k.stall(x, z, Math.atan2(-x, -z), { goods: g, sign: t, c1: c, w: 3.4 }); void i; }); for (const [x, z] of [[-9.6, 9.6], [9.6, -9.6], [-9.6, -9.6], [9.6, 9.6]]) { const g = k.gy(x, z); k.cyl('bark', x, g - 0.3, z, 0.09, 5.6, { seg: 7, phys: 'wood', color: 0x4d3a29 }); k.lights([x, g + 5.2, z], [x * 0.3, g + 11, z * 0.3], 1, LIT, 16); k.lights([x, g + 5.2, z], [Math.sign(x) * 22, g + 4.4, Math.sign(z) * 5.2], 0.8, WARM, 16); } k.campfire(-11.5, 1.2); k.campfire(11.5, -1.2); k.table(-6, k.gy(-6, 11.8), 11.8, 1.5, 0.8, 0.2); k.table(5.6, k.gy(5.6, -12), -12, 1.5, 0.8, -0.2);
   },
   factory(k) {
-    const W = 28, D = 14, F = 4.1, y = k.site(0, -31, W + 2, D + 2, 0, 0.15); if (!k.pass) return; k.push(0, y, -31); const X = W / 2, Z = D / 2, cw = (at) => win(at, 1.5, 1, 1.6, { frost: 0.4 });
+    const W = 28, D = 14, F = 4.1, y = k.site(0, -31, W + 2, D + 2, 0, 0.15); if (!k.pass) return; k.push(0, y, -31); land.colonnade(k, W, D, F * 2); const X = W / 2, Z = D / 2, cw = (at) => win(at, 1.5, 1, 1.6, { frost: 0.4 });
     shell(k, W, D, F, [{ s: [door(-9.5, 2, 2.6), hole(0, 4.2, 3.1), door(9.5, 2, 2.6), cw(-5.6), cw(5.6), cw(-12.4), cw(12.4)], n: [door(5, 1.7), door(-8, 1.7), cw(0), cw(-3.4), cw(11)], e: [door(1.5, 1.8), cw(-3.6)], w: [door(-1.5, 1.8), cw(3.6)] }, { h: 3.3, holes: [[-8.2, 8.2, -3, 3], [-X + 0.3, -X + 6.4, -Z + 0.3, -Z + 2], [X - 6.4, X - 0.3, Z - 2, Z - 0.3]], s: [cw(-11), cw(-7.5), door(0, 1.6), cw(-3.6), cw(3.6), cw(7.5), cw(11)], n: [cw(-6), cw(-2), cw(2), cw(6), cw(10)], e: [cw(-3), cw(1)], w: [cw(-1), cw(3)] }], { color: 0x9a3a32, icolor: 0xe0cfae, out: 'brick', bcolor: 0x6a7076, fcolor: 0xb08a60 });
     k.push(0, 0.08, 0); k.stairs(-X + 0.9, 0.02, -Z + 1.15, 5.4, F, 1.55, 'woodfloor', { snow: false, color: 0x8a6440 }); k.stairs(X - 0.9, 0.02, Z - 1.15, 5.4, F, 1.55, 'woodfloor', { yaw: Math.PI, snow: false, color: 0x8a6440 }); const RC = { color: 0xb52a2a }; k.rail(-8.2, -3, 8.2, -3, F + 0.02, RC); k.rail(-8.2, 3, 8.2, 3, F + 0.02, RC); k.rail(-8.2, -3, -8.2, 3, F + 0.02, RC); k.rail(8.2, -3, 8.2, 3, F + 0.02, RC); k.rail(-X + 0.4, -Z + 2, -X + 5.2, -Z + 2, F + 0.02, RC); k.rail(X - 5.2, Z - 2, X - 0.4, Z - 2, F + 0.02, RC);
     // 컨베이어 벨트와 선물

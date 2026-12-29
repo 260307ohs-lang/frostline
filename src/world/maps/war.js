@@ -1,4 +1,5 @@
 // 오퍼레이션 전용 대형 맵이 함께 쓰는 부품: 참호, 포탄 구덩이, 철조망, 야포, 전차, 폐허
+import * as land from '../landmarks.js';
 import { smooth, hypot2, clamp01 } from '../../core/math.js';
 import { MASK } from '../../engine/physics.js';
 import { N, bulb } from './common.js';
@@ -25,7 +26,7 @@ export function buildTrench(k, T) {
       if (t.d * f < 0.5) continue; let top = -99; for (const e of [-1, 1]) top = Math.max(top, k.gy(x - uz * e * (t.w / 2 + 1.7), z + ux * e * (t.w / 2 + 1.7)));
       for (const e of [-1, 1]) {
         const nx = -uz * e, nz = ux * e, o = t.w / 2 + 0.05, px = x + nx * o, pz = z + nz * o; if (dig(T, px + nx * 0.9, pz + nz * 0.9, t) > 0.45 || t.steps.some(([q, a]) => a === e && Math.abs(q - s) < 1.5)) continue; const g = k.gy(px + nx * 1.6, pz + nz * 1.6), h = g - fl; if (h < 0.45) continue;
-        k.push(px, fl - 0.2, pz, yaw); k.box('planks', 0, 0, 0, l + 0.12, h + 0.3 + r.range(-0.04, 0.1), 0.1, { color: r.pick(WOOD), snow: false }); if (j % 2) k.box('bark', 0, 0, -e * 0.1, 0.14, h + 0.5, 0.14, { color: 0x4a3828, phys: 'wood' }); k.pop();
+        k.push(px, fl - 0.2, pz, yaw); land.trench(k, h, e, l, j); k.box('planks', 0, 0, 0, l + 0.12, h + 0.3 + r.range(-0.04, 0.1), 0.1, { color: r.pick(WOOD), snow: false }); if (j % 2) k.box('bark', 0, 0, -e * 0.1, 0.14, h + 0.5, 0.14, { color: 0x4a3828, phys: 'wood' }); k.pop();
         k.push(px + nx * 0.66, g - 0.75, pz + nz * 0.66, yaw); k.box('snow', 0, 0, 0, l + 0.5, 0.86, 1.24, { color: 0xe9f0f7, bev: 0.08 }); k.pop();
         if (!cov && t.bag && (t.bag === e || t.bag === 2) && j % 3 !== 1) k.sandbags(px + nx * 0.62, pz + nz * 0.62, l, yaw, j % 3 ? 2 : 1, g + 0.08);
         if (cov) { k.push(px + nx * 0.5, g - 0.1, pz + nz * 0.5, yaw); k.box('fabric', 0, 0, 0, l + 0.08, 0.92, 0.6, { color: 0x8d8468, phys: 'sand', bev: 0.1, snow: false }); k.pop(); }
@@ -68,7 +69,7 @@ export function addWar(Kit) {
   };
   // 콘크리트 토치카. 총안은 +x, 출입구는 −x
   P.pillbox = function (x, z, yaw = 0, o = {}) {
-    const W = o.w || 6.4, D = o.d || 7.4, y = this.site(x, z, W + 1, D + 1, yaw, o.lift || 0.05); if (!this.pass) return; const C = 0xa3a8a8, slit = (at, w = 1.9) => ({ at, w, y: 1.05, h: 0.62, type: 'hole' }); this.push(x, y, z, yaw); this.box('concrete', 0, -1.4, 0, W + 0.5, 1.45, D + 0.5, { color: 0x878d90 }); this.room(W, D, 2.5, 0.6, 'concrete', 'concrete', { e: [slit(-1.5), slit(1.5)], s: [slit(0.6, 1.5), { at: -W / 2 + 1.5, w: 1.3, h: 2.1, type: 'hole' }], n: [slit(-0.6, 1.5), { at: W / 2 - 1.5, w: 1.3, h: 2.1, type: 'hole' }], w: [{ at: 0, w: 1.5, h: 2.15, type: 'hole' }] }, { color: C, icolor: 0x8f9596 });
+    const W = o.w || 6.4, D = o.d || 7.4, y = this.site(x, z, W + 1, D + 1, yaw, o.lift || 0.05); if (!this.pass) return; const C = 0xa3a8a8, slit = (at, w = 1.9) => ({ at, w, y: 1.05, h: 0.62, type: 'hole' }); this.push(x, y, z, yaw); this.box('concrete', 0, -1.4, 0, W + 0.5, 1.45, D + 0.5, { color: 0x878d90 }); land.bunker(this, W, D); this.room(W, D, 2.5, 0.6, 'concrete', 'concrete', { e: [slit(-1.5), slit(1.5)], s: [slit(0.6, 1.5), { at: -W / 2 + 1.5, w: 1.3, h: 2.1, type: 'hole' }], n: [slit(-0.6, 1.5), { at: W / 2 - 1.5, w: 1.3, h: 2.1, type: 'hole' }], w: [{ at: 0, w: 1.5, h: 2.15, type: 'hole' }] }, { color: C, icolor: 0x8f9596 });
     this.box('concrete', 0, 2.5, 0, W + 0.7, 0.55, D + 0.7, { color: C, bev: 0.12 }); this.snowTop(0, 3.05, 0, W + 0.4, D + 0.4, 0.3); bulb(this, -0.6, 2.05, 0, { p: 1.6, r: 7, l: 0.4 }); this.metalCrate(-1.6, 0.04, D / 2 - 1.3, 1.1, 0.7, 0.7, 0.2, 0x55624a); this.shellPile(1.7, 0.04, 0, 0.1, 4); this.pop(); return y;
   };
   // 하늘에 매어 둔 방공 기구

@@ -30,10 +30,12 @@ import T14 from './thumb/dam.jpg';
 import T15 from './thumb/airbase.jpg';
 import T16 from './thumb/capital.jpg';
 import T17 from './thumb/night.jpg';
+import T18 from './thumb/forest.jpg';
+import T19 from './thumb/bunker.jpg';
 import H_BT from './thumb/h_bt.jpg';
 import H_CP from './thumb/h_cp.jpg';
 import H_OP from './thumb/h_op.jpg';
-const THUMB = { station: T1, village: T2, railyard: T3, xmas: T4, harbor: T5, city: T6, mall: T7, resort: T8, glacier: T9, fest: T10, front: T11, citadel: T12, coast: T13, dam: T14, airbase: T15, capital: T16, night: T17 };
+const THUMB = { station: T1, village: T2, railyard: T3, xmas: T4, harbor: T5, city: T6, mall: T7, resort: T8, glacier: T9, fest: T10, front: T11, citadel: T12, coast: T13, dam: T14, airbase: T15, capital: T16, night: T17, forest: T18, bunker: T19 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), nf = (n) => Math.round(n).toLocaleString('ko-KR');
 export const DIFF = { easy: ['쉬움', '반응이 느리고 자주 빗나감'], normal: ['보통', '처음이라면 여기부터'], hard: ['어려움', '엄폐를 쓰고 정확함'], elite: ['정예', '거의 봐주지 않음'] };
 const LOCAL = location.protocol === 'file:' || /^(localhost|127\.)/.test(location.hostname); // 웹에 올린 판에서는 주소를 바꿔 다시 여는 시험 모드를 감춘다
@@ -62,7 +64,7 @@ export class Menu {
   // 고른 전장의 작전 내용: 우리 편, 이야기, 구역
   opPanel() {
     const c = this.app.cfg, I = opOf(c.map), def = c.side === 'def', m = MAPS[c.map], S = sectorsOf(c.map, def ? 1 : 0, !!m.op); if (!I) return '';
-    return `<div class="opd"><div class="sd"><button class="${def ? '' : 'sel'}" data-a="side|atk"><strong>공격</strong><span>대대 셋으로 구역을 하나씩 빼앗는다</span></button><button class="${def ? 'sel' : ''}" data-a="side|def"><strong>방어</strong><span>적의 대대 셋을 모두 막아 낸다</span></button></div><div class="st"><h3>${m.name}<small>${I.op.name} 제${I.act + 1}막</small></h3><p>${(def ? I.A.d : I.A.a).join(' ')}</p></div><ol>${S.map(([n, ...o], i) => `<li><b>${i + 1}</b><strong>${n}</strong><span>${o.map((q) => q.n).join(', ')}</span></li>`).join('')}</ol><div class="rf"><h3>증원</h3><p>대대가 무너질 때마다 더 큰 대대가 도착하고, 아래 지원 가운데 하나가 무작위로 함께 옵니다. 앞서 온 지원이 살아 있으면 물러나지 않고 새 지원과 함께 싸웁니다.</p><div>${Object.values(KINDS).filter((k) => (!k.sky || !(m.indoor || m.cut)) && (!k.rail || m.line)).map((k) => `<span>${k.n}</span>`).join('')}</div></div></div>`;
+    return `<div class="opd"><div class="sd"><button class="${def ? '' : 'sel'}" data-a="side|atk"><strong>공격</strong><span>대대 셋으로 구역을 하나씩 빼앗는다</span></button><button class="${def ? 'sel' : ''}" data-a="side|def"><strong>방어</strong><span>적의 대대 셋을 모두 막아 낸다</span></button></div><div class="st"><h3>${m.name}<small>${I.op.name} 제${I.act + 1}막</small></h3><p>${(def ? I.A.d : I.A.a).join(' ')}</p></div><ol>${S.map(([n, ...o], i) => `<li><b>${i + 1}</b><strong>${n}</strong><span>${o.map((q) => q.n).join(', ')}</span></li>`).join('')}</ol><div class="rf"><h3>증원</h3><p>대대가 무너질 때마다 더 큰 대대가 도착하고, 아래 지원 가운데 하나가 무작위로 함께 옵니다. 앞서 온 지원이 살아 있으면 물러나지 않고 새 지원과 함께 싸웁니다.</p><div>${Object.values(KINDS).filter((k) => !k.deep === !m.breach && (!k.sky || !(m.indoor || m.cut)) && (!k.rail || m.line)).map((k) => `<span>${k.n}</span>`).join('')}</div></div></div>`;
   }
   main() {
     const c = this.app.cfg, M = MAPS, op = c.mode === 'op', w = (m) => m.weather || ['-', '-', '-'], card = (m, t) => `<button class="map ${c.map === m.id ? 'sel' : ''}" data-a="map|${m.id}"><img src="${THUMB[m.id]}" alt=""><strong>${m.name}</strong><span>${t ? `${t} · ` : ''}${m.op ? '오퍼레이션 전용 대형 전장' : m.sub}</span><dl><dt>기온</dt><dd>${w(m)[0]}</dd><dt>바람</dt><dd>${w(m)[1]}</dd><dt>시정</dt><dd>${w(m)[2]}</dd></dl></button>`, seg = (a, L, v) => `<div class="seg">${L.map(([k, n]) => `<button class="${v === k ? 'sel' : ''}" data-a="${a}|${k}">${n}</button>`).join('')}</div>`, sc = [...document.querySelectorAll('#ui.main .maps,#ui.main .modes,#ui.main .opd')].map((e) => e.scrollTop), first = this.scr !== 'main'; this.show('main', `<header><button class="bk" data-a="home" data-s="u_back">뒤로</button><h2 class="ttl">${op ? '오퍼레이션' : '전투'}</h2>${this.rankCard()}</header>

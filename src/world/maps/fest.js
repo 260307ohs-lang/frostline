@@ -1,3 +1,4 @@
+import * as land from '../landmarks.js';
 import { fbm, smooth, hypot2 } from '../../core/math.js';
 import { hole, LIT, WARM, N, near, inBox, outerForest, innerTrees, crates, booms, fenceLine, basecamp } from './common.js';
 // 눈꽃 축제: 해 질 녘. 북쪽 얼음 성, 가운데 조각 광장, 남쪽 얼음 미로, 대관람차와 회전목마
@@ -5,7 +6,7 @@ const CX = 0, CZ = -27, BL = 0x8fd4f2, CY = 0x4fc8ff, PU = 0xa070ff, PK = 0xff7a
 export default {
   id: 'fest', name: '눈꽃 축제', sub: '해 질 녘 · 얼음 성과 대관람차', weather: ['−11°C', '1m/s', '90m'], bx: 62, bz: 50, half: 108, sight: 92,
   desc: '빛나는 얼음 성을 차지하고 얼음 미로에서 숨바꼭질을 벌이는 맵.',
-  sky: { type: 'dusk', star: 0.7, sun: [-0.62, 0.3, 0.42], sunColor: 0xffb0a0, sunI: 1.3, top: 0x141a4a, mid: 0x4a3a7a, hor: 0xe08a8a, ground: 0x4a4468, fog: 0x6a5880, fogSun: 0xd88a88, fogD: 0.0072, amb: 0.7, hemiS: 0x9a94dc, hemiG: 0x7a6a92, expo: 1.3, snow: 0.5, wind: [0.4, 0.2], cloud: 0.35, aurora: 0, lampK: 7, envI: 0.8, sat: 1.16, rays: 0.3, lift: [0.008, 0.002, 0.012] },
+  sky: { type: 'dusk', star: 0.7, sun: [-0.62, 0.3, 0.42], sunColor: 0xffb48c, sunI: 1.5, top: 0x111a48, mid: 0x3a4080, hor: 0xdc8f7e, ground: 0x40446a, fog: 0x4e5080, fogSun: 0xce8878, fogD: 0.0066, amb: 0.7, hemiS: 0x8c9cdc, hemiG: 0x686a8c, expo: 1.3, snow: 0.5, wind: [0.4, 0.2], cloud: 0.35, aurora: 0, lampK: 7, envI: 0.8, sat: 1.16, rays: 0.3, lift: [0.008, 0.002, 0.012] },
   menu: [{ p: [-6.4, 2, 1.6], t: [-2.4, 5.4, -20], fov: 60, d: [0.6, 0.15, 0.3], c: [-3.6, -3.4, 2.7] }], labels: [[0, -27, '얼음 성'], [0, 0, '조각 광장'], [0, 29, '얼음 미로'], [-36, 27, '대관람차'], [36, 27, '회전목마'], [-36, -26, '이글루'], [36, -26, '먹거리']],
   amb: [{ n: ['silent', 'jingle'], x: 36, y: 3, z: 27, vol: 0.32, ref: 9, max: 60, every: [34, 46] }],
   height(x, z) { let h = fbm(x * 0.028 + 7.3, z * 0.028 + 3.2, 4) * 1.7 + fbm(x * 0.1, z * 0.1, 2) * 0.25; h *= smooth(17, 27, hypot2(x, z)); h *= smooth(0.95, 1.4, hypot2(x / 21, (z - 29) / 14)); const e = Math.max(Math.abs(x) - 63, Math.abs(z) - 51, 0); if (e > 0) h += Math.pow(e, 1.25) * 0.36 + e * 0.22 * (fbm(x * 0.06, z * 0.06, 3) + 0.6); return h; },
@@ -23,7 +24,7 @@ export default {
     for (const [x, z, s] of [[-58, -45, 1.8], [58, -45, 1.8], [-60, 44, 1.6], [60, 44, 1.7], [-22, -47, 1.4], [23, -47, 1.5]]) k.rock(x, z, s); for (const [x, z, n] of [[-32, 8.6, 4], [32, -6.4, 4], [-8, -11.6, 3], [9, 12.4, 3]]) k.gifts(x, z, n);
     innerTrees(k, 95, 60, 48, (x, z) => hypot2(x, z) < 22 || Math.abs(z) < 8 || inBox(x, z, [[CX, CZ, 42, 32], [0, 30, 46, 36], [-36, 25, 26, 26], [36, 26, 26, 26], [-36, -27, 26, 24], [36, -27, 26, 24]]) || Math.abs(Math.abs(x) - 46) < 4 || (Math.abs(x) > 48 && near(Math.abs(x), z, [[54, 0, 14], [54, -22, 6], [54, 20, 6]]))); outerForest(k, 62, 50, 108, 330); for (const z of [-49.6, 49.6]) fenceLine(k, [[-61.6, z], [61.6, z]], (a, b, c, d) => k.woodFence(a, b, c, d, 0x54422f));
   },
-  tower(k, x, z, R, H, c, roof) {
+  tower(k, x, z, R, H, c, roof) { land.towerDress(k, x, 0, z, R, H, true);
     k.cyl('ice', x, -0.4, z, R, H + 0.4, { seg: 14, color: BL, glow: 0.06, phys: 'ice', snow: false }); for (const y of [H * 0.33, H * 0.66]) k.cyl('ice', x, y, z, R + 0.06, 0.16, { seg: 14, color: c, glow: 0.55, ...N }); k.cyl('ice', x, H, z, R + 0.35, 0.5, { seg: 14, color: 0xc4ecfa, glow: 0.05, phys: 'ice', bottom: true });
     if (roof) { k.cyl('ice', x, H + 0.5, z, R + 0.2, R * 2.2, { r2: 0.02, seg: 14, color: c, glow: 0.24, col: false }); k.star(x, H + 0.75 + R * 2.2, z, 0.42, 0xfff0b0); } else for (let i = 0; i < 8; i++) { const a = i * 0.785; k.iceBlock(x + Math.cos(a) * (R + 0.08), H + 0.5, z + Math.sin(a) * (R + 0.08), 0.6, 0.65, 0.5, { yaw: -a + 1.57, glow: 0.05 }); }
     for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.78; k.box('glow', x + Math.cos(a) * (R + 0.02), H * 0.72, z + Math.sin(a) * (R + 0.02), 0.08, 0.95, 0.42, { color: c, glow: 0.6, yaw: -a, ...N }); } k.lamp(x + (x < 0 ? 1 : -1) * (R + 1), 2, z + R + 0.8, c, 0.9, 8);

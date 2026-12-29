@@ -57,6 +57,8 @@ export const WEAPONS = {
   rpg: W({ name: 'RPG-7', cls: 'secondary', type: 'launcher', rpm: 40, modes: ['semi'], d0: 80, d1: 80, r0: 60, r1: 120, vel: 68, grav: 0.3, pen: 0, mag: 1, res: 3, rl: 3.2, rle: 3.2, zoom: 1.5, kick: { p: 2.4, y: 0.7, z: 0.1, r: 4, c: 0.1 }, move: 0.92, adsT: 0.34, hip: 2.6, boom: { r: 4.8, dmg: 185, wep: 'rpg', k: 2.2, at: 1.6 }, only: { optic: [], barrel: [], under: [], ammo: [] }, snd: { f: 52, b: 520, d: 0.5, g: 1.25 }, rank: 16, price: 2800, desc: '육상함, 장갑열차, 슈퍼 슈트를 잡는 정답. 작전 중에는 상자에서도 얻는다.' }),
   // ── 슈퍼 슈트 전용(고를 수 없다) ──
   m134: W({ name: '미니건', cls: 'suit', type: 'lmg', rpm: 1800, modes: ['auto'], d0: 15, d1: 10, r0: 30, r1: 90, vel: 800, pen: 1.2, mag: 400, res: 800, rl: 5, rle: 5, kick: { p: 0.22, y: 0.24, z: 0.03, r: 0.5, c: 0.2 }, move: 1, adsT: 0.3, hip: 2.6, adsS: 0.9, zoom: 1.15, spin: 0.55, suit: true, only: { optic: [], barrel: [], under: [], ammo: [] }, snd: { f: 92, b: 1150, d: 0.09, g: 1.0 }, desc: '슈퍼 슈트가 드는 여섯 총열 기관총.' }),
+  // 화염 돌격대 전용. 느린 불덩이가 짧은 거리를 날아가 붙는다
+  flamer: W({ name: '화염방사기', cls: 'suit', type: 'smg', rpm: 720, modes: ['auto'], d0: 27, d1: 13, r0: 6, r1: 16, vel: 28, pen: 0, grav: 0.3, life: 0.6, reach: 15.5, fire: true, head: 1, limb: 1, mag: 130, res: 390, rl: 3.6, rle: 3.9, kick: { p: 0.05, y: 0.06, z: 0.006, r: 0.2, c: 0.2 }, move: 1, adsT: 0.26, hip: 3.4, adsS: 2.4, zoom: 1.08, suit: true, only: { optic: [], barrel: [], under: [], ammo: [] }, snd: { f: 60, b: 500, d: 0.2, g: 0.5 }, desc: '화염 돌격대가 메는 방사기. 가까운 통로를 불길로 채운다.' }),
 };
 for (const k in WEAPONS) WEAPONS[k].id = k;
 export const MELEE = {

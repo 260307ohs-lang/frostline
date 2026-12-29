@@ -60,7 +60,7 @@ export class Match {
   spawnPlayer(lo, opt) { const s = G.player; this.lo = lo; s.equip(this.mode.gear ? this.mode.gear(s) : lo); s.cls = lo.cls || 'assault'; this.place(s, opt); return s; }
   // ── 피해 / 처치 ──
   damage(v, amt, src, info) {
-    if (!v.alive || this.over || amt <= 0 || (G.cine && v.isPlayer) || (G.test && G.test.god && v.isPlayer)) return; if (G.time - v.spawnT < 1.2 && src && G.time - v.lastShot > 5) amt *= 0.25; if (v.suit && this.mode.armor) amt *= this.mode.armor(v, info || {});
+    if (!v.alive || this.over || amt <= 0 || (G.cine && v.isPlayer) || (G.test && G.test.god && v.isPlayer)) return; if (G.time - v.spawnT < 1.2 && src && G.time - v.lastShot > 5) amt *= 0.25; if ((v.suit || v.kit) && this.mode.armor) { amt *= this.mode.armor(v, info || {}, amt, src); if (amt <= 0) { if (v.brain && src && src !== v) v.brain.onHurt(src); return; } }
     v.hp -= amt; v.lastHurt = G.time; if (src && src !== v) { v.dmgFrom.set(src.id, (v.dmgFrom.get(src.id) || 0) + amt); if (v.brain) v.brain.onHurt(src); } ev.emit('hurt', v, amt, src, info); if (src && src !== v) ev.emit('hit', src, v, amt, info, v.hp <= 0); if (v.hp <= 0) this.kill(v, src, info);
   }
   kill(v, k, info) {

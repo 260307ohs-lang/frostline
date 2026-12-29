@@ -3,6 +3,8 @@ import { G, ev } from '../core/g.js';
 import { MASK, RayHit } from '../engine/physics.js';
 import { clamp01, lerp } from '../core/math.js';
 const rh = new RayHit(), rb = new RayHit(); const GB = 9.8, HEAVY = { shell: 1, bomb: 1, cannon: 1 }; // 큰 포탄은 벽 너머까지 흔들고, 넓게 제압한다
+// 불길은 굵다: 몸 가까이만 지나가도 닿는다
+const LK = { t: 0, part: 1 }; function lick(s, b, dx, dy, dz, max) { const px = s.pos.x - b.x, pz = s.pos.z - b.z, py = s.pos.y + s.h * 0.55 - b.y, t = px * dx + py * dy + pz * dz; if (t < 0 || t > max) return null; const ex = px - dx * t, ey = py - dy * t, ez = pz - dz * t; if (ex * ex + ez * ez > 0.36 || Math.abs(ey) > s.h * 0.5) return null; LK.t = t; return LK; }
 export class Combat {
   constructor(match) { this.m = match; this.bul = []; this.free = []; this.nades = []; this.smokes = []; this.bid = 0; }
   bullet(s, W, x, y, z, dx, dy, dz, idx) {
@@ -16,11 +18,11 @@ export class Combat {
     for (let i = this.smokes.length - 1; i >= 0; i--) if (G.time > this.smokes[i].end) this.smokes.splice(i, 1);
   }
   _stepB(b, dt) {
-    b.life += dt; const X = b.S.boom, FL = b.S.flare; if (b.life > (X ? 3.4 : 2.2)) { if (X) this._burst(b, b.x, b.y, b.z); return false; } if (FL && b.life > 0.85 && b.vy > 6) { this.m.flares.air(b.s.team, b.x, b.y, b.z, b.s); return false; } b.vy -= GB * (b.S.grav === undefined ? 1 : b.S.grav) * dt; let sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz), left = sp * dt, guard = 0; const dx = b.vx / sp, dy = b.vy / sp, dz = b.vz / sp; b.fresh = false;
+    b.life += dt; const X = b.S.boom, FL = b.S.flare; if (b.life > (b.S.life || (X ? 3.4 : 2.2))) { if (X) this._burst(b, b.x, b.y, b.z); return false; } if (FL && b.life > 0.85 && b.vy > 6) { this.m.flares.air(b.s.team, b.x, b.y, b.z, b.s); return false; } b.vy -= GB * (b.S.grav === undefined ? 1 : b.S.grav) * dt; let sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz), left = sp * dt, guard = 0; const dx = b.vx / sp, dy = b.vy / sp, dz = b.vz / sp; b.fresh = false;
     while (left > 0.001 && guard++ < 8) {
       const hit = G.world.raycast(b.x, b.y, b.z, dx, dy, dz, left, MASK.BULLET, rh); let best = rh.t, tgt = null, part = 1;
       for (const s of G.soldiers) {
-        if (!s.alive || s === b.s || s.team === b.s.team) continue; const h = s.hitTest(b.x, b.y, b.z, dx, dy, dz, best); if (h) { best = h.t; tgt = s; part = h.part; }
+        if (!s.alive || s === b.s || s.team === b.s.team) continue; const h = s.hitTest(b.x, b.y, b.z, dx, dy, dz, best) || (b.S.fire ? lick(s, b, dx, dy, dz, best) : null); if (h) { best = h.t; tgt = s; part = h.part; }
         else if (!(b.near & (1 << s.id)) && s.id < 31) { // 근접 통과: 제압 효과
           const px = s.pos.x - b.x, py = s.pos.y + s.eyeH - b.y, pz = s.pos.z - b.z, t = px * dx + py * dy + pz * dz; if (t > 0 && t < best) { const ex = px - dx * t, ey = py - dy * t, ez = pz - dz * t, q = ex * ex + ey * ey + ez * ez; if (q < 3.2) { b.near |= 1 << s.id; s.supp = Math.min(1.6, s.supp + (0.22 * (1.8 - Math.sqrt(q))) / 1.8 * (b.S.pellets > 1 ? 0.4 : 1.2)); ev.emit('whiz', s, b, b.x + dx * t, b.y + dy * t, b.z + dz * t); if (s.brain) s.brain.onShotAt(b.s); } }
         }
@@ -28,12 +30,13 @@ export class Combat {
       const O = this.m.mode; if (O.armorShot && O.armorShot(b, dx, dy, dz, best)) { if (X) this._burst(b, b.x + dx * (O.hitT - 0.1), b.y + dy * (O.hitT - 0.1), b.z + dz * (O.hitT - 0.1)); return false; }
       if (tgt) {
         const d = b.dist + best, S = b.S; let dmg = this.dmgAt(S, d) * (part === 0 ? S.head : part === 2 ? S.limb : 1) * b.s.mod.dmg; if (b.wall) dmg *= clamp01(0.35 + (b.pen / S.pen) * 0.65);
-        const hx = b.x + dx * best, hy = b.y + dy * best, hz = b.z + dz * best; b.s.stHits = (b.s.stHits || 0) + 1; ev.emit('hitBody', b.s, tgt, { x: hx, y: hy, z: hz, dx, dy, dz, part, dmg });
-        this.m.damage(tgt, dmg, b.s, { part, wep: b.W.id, dist: d, dx, dy, dz, wall: b.wall }); if (X) this._burst(b, hx - dx * 0.2, hy, hz - dz * 0.2); else if (FL) this.m.flares.ground(b.s.team, hx, hy - 0.5, hz, b.s); return false;
+        const hx = b.x + dx * best, hy = b.y + dy * best, hz = b.z + dz * best; b.s.stHits = (b.s.stHits || 0) + 1; ev.emit('hitBody', b.s, tgt, { x: hx, y: hy, z: hz, dx, dy, dz, part, dmg, fire: !!S.fire });
+        this.m.damage(tgt, dmg, b.s, { part, wep: b.W.id, dist: d, dx, dy, dz, wall: b.wall, y: hy }); if (S.fire && tgt.alive && O.burn && !(tgt.sh > 0)) O.burn(tgt, b.s); if (X) this._burst(b, hx - dx * 0.2, hy, hz - dz * 0.2); else if (FL) this.m.flares.ground(b.s.team, hx, hy - 0.5, hz, b.s); return false;
       }
       if ((O.air && O.hitAir(b, dx, dy, dz, best)) || (O.plane && O.hitPlane(b, dx, dy, dz, best)) || (O.wing && O.wing.shot(b, dx, dy, dz, best))) { if (X) this._burst(b, b.x + dx * best, b.y + dy * best, b.z + dz * best); return false; }
       if (!hit) { b.x += dx * left; b.y += dy * left; b.z += dz * left; b.dist += left; break; }
       const c = rh.col, t = rh.t; b.x += dx * t; b.y += dy * t; b.z += dz * t; b.dist += t; left -= t;
+      if (b.S.fire) { if (O.fires && rh.ny > 0.6 && b.id % 3 === 0) O.fires.ground(b.x, b.y, b.z, b.s); ev.emit('flameHit', b, rh.nx, rh.ny, rh.nz); return false; }
       ev.emit('impact', b, { x: b.x, y: b.y, z: b.z, nx: rh.nx, ny: rh.ny, nz: rh.nz, fx: c ? c.mat.fx : G.world.surfMat(b.x, b.z).fx, col: c, dx, dy, dz });
       if (X) { this._burst(b, b.x + rh.nx * 0.15, b.y + rh.ny * 0.15, b.z + rh.nz * 0.15); return false; } if (FL) { this.m.flares.ground(b.s.team, b.x + rh.nx * 0.1, b.y + rh.ny * 0.1, b.z + rh.nz * 0.1, b.s); return false; }
       if (!c) return false;

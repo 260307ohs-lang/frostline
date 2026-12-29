@@ -1,10 +1,14 @@
+import { spruce } from './spruce.js';
+import { fillSurfaces, hasScan } from './scans.js';
+import { compose, MADE } from './compose.js';
 // 절차적 텍스처 배열: 알베도(RGBA8 sRGB) + 노멀XY/거칠기/공동(RGBA8)
 import * as THREE from 'three';
 import { fbm, pnoise, clamp01, lerp, smooth } from '../core/math.js';
 import { LAYER_NAMES } from '../world/layers.js';
 export const TS = 512;
-export function buildTextures() {
+export async function buildTextures() {
   const S = TS, n = S * S, nL = LAYER_NAMES.length, A = new Uint8Array(n * 4 * nL), B = new Uint8Array(n * 4 * nL);
+  const scans = fillSurfaces(A, B, S);
   // 공용 노이즈
   const n1 = new Float32Array(n), n2 = new Float32Array(n), n3 = new Float32Array(n), w = new Float32Array(n), F1 = new Float32Array(n), F2 = new Float32Array(n), ID = new Float32Array(n);
   let sd = 12345; const rnd = () => ((sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -42,9 +46,12 @@ export function buildTextures() {
     chain: [2, (i, x, y) => { const u = (x + y) % 128, v = (((x - y) % 128) + 128) % 128, d = Math.min(Math.min(u, 128 - u), Math.min(v, 128 - v)), on = d < 8; set(i, 0.9, 0.92, 0.94, on ? 0.9 - d * 0.05 : 0.2, 0.5, on ? 1 : 0); }],
   };
   LAYER_NAMES.forEach((name, l) => {
+    if(name==='spruce')return spruce(A,B,S,l);
+    if (hasScan(name) || MADE.includes(name)) return;
     const [str, fn] = P[name], o = l * n * 4; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) fn(x + y * S, x, y);
     for (let y = 0; y < S; y++) { const yu = ((y + 1) & 511) * S, yd = ((y - 1) & 511) * S; for (let x = 0; x < S; x++) { const i = x + y * S, q = o + i * 4, dx = (H[((x - 1) & 511) + y * S] - H[((x + 1) & 511) + y * S]) * str, dy = (H[x + yd] - H[x + yu]) * str, k = 1 / Math.sqrt(dx * dx + dy * dy + 1); A[q] = clamp01(C[i * 4]) * 255; A[q + 1] = clamp01(C[i * 4 + 1]) * 255; A[q + 2] = clamp01(C[i * 4 + 2]) * 255; A[q + 3] = C[i * 4 + 3] * 255; B[q] = (dx * k * 0.5 + 0.5) * 255; B[q + 1] = (dy * k * 0.5 + 0.5) * 255; B[q + 2] = clamp01(R[i]) * 255; B[q + 3] = clamp01(H[i]) * 255; } }
   });
+  await scans; compose(A, B, S, n1, n2, n3, w);
   const mk = (d, srgb) => { const t = new THREE.DataArrayTexture(d, S, S, nL); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
   return { alb: mk(A, true), nrm: mk(B, false) };
 }

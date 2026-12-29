@@ -19,7 +19,7 @@ export class Brain {
   onHurt(src) { this.onShotAt(src); if (src && src.alive) this._m(src).aw = Math.max(this._m(src).aw, 0.8); }
   _m(e) { let m = this.mem.get(e.id); if (!m) { m = { e, aw: 0, vis: false, t: -99, x: 0, y: 0, z: 0, seen: -99 }; this.mem.set(e.id, m); } return m; }
   sense(dt) {
-    const s = this.s, W = G.world, now = G.time; s.eye(E); const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), half = Math.cos((this.sk.fov / 2) * DEG), FL = G.match.flares, dark = FL && FL.night, far = Math.min(G.map.sight || 110, 130) * G.wx.see; this.blindNow = s.blind > 0.6;
+    const s = this.s, W = G.world, now = G.time; s.eye(E); const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), half = Math.cos((this.sk.fov / 2) * DEG), FL = G.match.flares, dark = FL && FL.night, far = Math.min(G.map.sight || 110, 130) * G.wx.see * (G.mode && G.mode.dim ? G.mode.dim(s) : 1); this.blindNow = s.blind > 0.6;
     for (const e of G.soldiers) {
       if (e.team === s.team || e === s) continue; const m = this._m(e); if (!e.alive) { m.vis = false; m.aw = 0; m.t = -99; continue; }
       const dx = e.pos.x - s.pos.x, dz = e.pos.z - s.pos.z, d = hypot2(dx, dz); let vis = false;
@@ -37,7 +37,7 @@ export class Brain {
     }
   }
   pick() {
-    let b = null, bs = -1e9; const s = this.s; for (const m of this.mem.values()) { if (!m.vis || !m.e.alive) continue; let v = -m.d + (m.e === (this.tgt && this.tgt.e) ? 12 : 0) + (1 - m.e.hp / m.e.maxHp) * 12 + (G.time - m.e.lastShot < 1 ? 5 : 0) - (m.e.suit ? 9 : 0); if (s.killer === m.e) v += 3; if (v > bs) { bs = v; b = m; } }
+    let b = null, bs = -1e9; const s = this.s; for (const m of this.mem.values()) { if (!m.vis || !m.e.alive) continue; let v = -m.d + (m.e === (this.tgt && this.tgt.e) ? 12 : 0) + (1 - m.e.hp / m.e.maxHp) * 12 + (G.time - m.e.lastShot < 1 ? 5 : 0) - (m.e.suit ? 9 : m.e.sh > 0 ? 4 : 0); if (s.killer === m.e) v += 3; if (v > bs) { bs = v; b = m; } }
     if (b && b !== this.tgt) { const fresh = !this.tgt || G.time - this.tgt.seen > 1.5; this.seenT = G.time + (fresh ? this.sk.react * this.rng.range(0.8, 1.3) : this.sk.react * 0.45); const a = this.rng.next() * 6.283, k = this.sk.err * (1.6 + b.d / 60) * DEG; this.ex = Math.cos(a) * k * 1.6; this.ey = Math.sin(a) * k; this.headAim = this.rng.chance(this.sk.head); this.tgt = b; }
     if (!b && this.tgt && (G.time - this.tgt.seen > 4.5 || !this.tgt.e.alive)) this.tgt = null;
   }
@@ -61,7 +61,7 @@ export class Brain {
     else if (!vis && W.ammo < S.mag * 0.45 && W.res > 0 && now - (tg ? tg.seen : -9) > 0.9) c.reload = true;
     if (s.slot === 0 && W.ammo + W.res === 0 && !RK) c.slot = 1; if (W.res < S.mag * 0.5 && s.isBot !== false) W.res = Math.max(W.res, S.mag); // 봇은 탄약 보급
     if (s.supp > 0.2 || vis) this.scan = 0;
-    if (vis && tg.e.suit && !this.nadeAt && s.nades > 0 && now > this.nadeCd && tg.d > 8 && tg.d < 23 && r.chance(dt * 0.8)) { this.nadeCd = now + r.range(5, 9); this.nadeAt = { x: tg.e.pos.x, z: tg.e.pos.z, p: Math.max(0.12, 0.5 * Math.asin(clamp((13 * tg.d) / 306, 0, 1)) - 0.1), t: now + 0.12, hot: true }; } // 슈트에는 수류탄
+    if (vis && (tg.e.suit || tg.e.sh > 0) && !this.nadeAt && s.nades > 0 && now > this.nadeCd && tg.d > 8 && tg.d < 23 && r.chance(dt * 0.8)) { this.nadeCd = now + r.range(5, 9); this.nadeAt = { x: tg.e.pos.x, z: tg.e.pos.z, p: Math.max(0.12, 0.5 * Math.asin(clamp((13 * tg.d) / 306, 0, 1)) - 0.1), t: now + 0.12, hot: true }; } // 슈트에는 수류탄
     if (vis && !(this.nadeAt && this.nadeAt.hot)) {
       const e = tg.e, d = tg.d; s.eye(E); // 표적 지점 + 리드 + 낙차
       const tof = d / S.vel, hd = this.headAim || (e.stance === 0 && G.world.blocked(E.x, E.y, E.z, e.pos.x, e.pos.y + e.h * 0.6, e.pos.z, MASK.SIGHT)); T.x = e.pos.x + e.vel.x * tof * this.sk.lead + (hd ? e.leanOff * Math.cos(e.yaw) : 0); T.y = e.pos.y + (S.boom ? 0.55 : (hd ? e.h - 0.15 : e.h * 0.66) * (e.big || 1)) + 4.9 * (S.grav === undefined ? 1 : S.grav) * tof * tof; T.z = e.pos.z + e.vel.z * tof * this.sk.lead - (hd ? e.leanOff * Math.sin(e.yaw) : 0);
@@ -71,14 +71,17 @@ export class Brain {
       const off = Math.hypot(wrapPi(s.yaw + s.ky - ty) * Math.cos(tp), s.pitch + s.kp - tp), tol = Math.atan2(S.pellets > 1 ? 0.6 : 0.34, d) + (d < 12 ? 2.2 : 0.7) * DEG; const melee = d < 2.0 && r.chance(0.1);
       c.ads = (d > 8 || S.type === 'sniper' || S.type === 'dmr') && s.swap <= 0; if (S.type === 'sniper' && d < 9) c.ads = false; const adsOk = !c.ads || s.ads > 0.85; if (melee && Math.abs(off) < 0.6) c.melee = true;
       if (S.boom) { if (now > this.seenT && off < tol && adsOk && W.ammo > 0 && W.rl <= 0 && s.swap <= 0 && !G.soldiers.some((q) => q.alive && q.team === s.team && hypot2(q.pos.x - e.pos.x, q.pos.z - e.pos.z) < 5)) { c.fire = !wasFire; this.rkT = now + r.range(7, 12); } }
-      else if (now > this.seenT && off < tol && adsOk) {
+      else if (now > this.seenT && off < tol && adsOk && !(S.reach && d > S.reach)) {
         if (W.fireMode === 'auto' || W.fireMode === 'burst') { if (this.restT < now) { if (this.burstT < now && !wasFire) this.burstT = now + (d < 12 ? 1.4 : d < 30 ? 0.42 : 0.22) * this.sk.burst * r.range(0.7, 1.3); if (now < this.burstT) c.fire = true; else this.restT = now + (d < 12 ? 0.08 : d < 30 ? 0.22 : 0.38) * r.range(0.7, 1.4); } }
         else if (!wasFire && now - this.lastPress > (S.type === 'sniper' ? 0.1 : S.type === 'pistol' ? 0.16 : 0.2 + d * 0.004)) { c.fire = true; this.lastPress = now; }
       }
       // 교전 이동
       if (now > this.strafeT) { this.strafe = r.chance(0.55) ? -this.strafe : this.strafe; this.strafeT = now + r.range(0.45, 1.3); this.side = r.next(); if (r.chance(0.3)) this.strafe = 0; this.stance = d > 26 && r.chance(0.5) ? 1 : 0; }
       if (this.coverT < now && (s.hp < 42 || (W.rl > 0 && d > 7)) ) { this.coverT = now + 2.4; const q = this.findCover(E.x + (T.x - E.x), T.y, T.z); if (q) { this.cover = q; this.setGoal(q); this.coverEnd = now + 4.5; } }
-      if (this.cover && now < this.coverEnd) { this.follow(dt, false); if (dist2(s.pos, this.cover) < 0.8) { st = 1; } }
+      if (S.reach && d > S.reach * 0.7 && W.rl <= 0) { // 화염방사기: 닿는 거리까지 곧장 달려든다
+        this.cover = null; if (!this.req && (now > (this.huntT || 0) || !this.path)) { this.huntT = now + 1.6; this.setGoal({ x: tg.x, y: tg.y, z: tg.z, push: true }); this.nextGoal = now + 5; } this.follow(dt, d > S.reach + 3); if (c.sprint && this.lookX !== undefined) { c.ads = c.fire = false; wy = Math.atan2(-(this.lookX - s.pos.x), -(this.lookZ - s.pos.z)); wp = 0; k = this.sk.track * 0.55; }
+      }
+      else if (this.cover && now < this.coverEnd) { this.follow(dt, false); if (dist2(s.pos, this.cover) < 0.8) { st = 1; } }
       else if (this.goal && this.goal.push && this.path && !this.stale && this.pi < this.path.length && d > 15 && s.hp > 40 && S.type !== 'sniper') { // 목표가 급하면 쏘다가 달리기를 번갈아 하며 계속 나아간다
         this.cover = null; if (now > this.dashT) { this.dashEnd = now + r.range(1.1, 2.3); this.dashT = this.dashEnd + r.range(1, 2.4); } this.dash = now < this.dashEnd && d > 22 && W.rl <= 0;
         if (this.dash) { c.fire = c.ads = false; } this.follow(dt, this.dash); if (this.dash && this.lookX !== undefined) { wy = Math.atan2(-(this.lookX - s.pos.x), -(this.lookZ - s.pos.z)); wp = 0; k = this.sk.track * 0.55; } this.dash = false;
@@ -122,7 +125,7 @@ export class Brain {
   // 경로 따라가기. 도착하면 true
   follow(dt, canSprint) {
     const s = this.s, now = G.time, P = this.path, c = s.cmd; if (!P) { if (this.goal && !this.req && now - this.waitPath > 1.5) this.goal = null; return false; }
-    while (this.pi < P.length) { const q = P[this.pi]; const d = dist2(s.pos, q); if (d < (q.link ? 0.45 : 0.6) && Math.abs(s.pos.y - q.y) < 1.4) { this.pi++; if (!this.stuckT) this.stuckN = Math.max(0, this.stuckN - 1); continue; } break; }
+    while (this.pi < P.length) { const q = P[this.pi]; const d = dist2(s.pos, q), tt = G.time < (this.tight || 0); if (d < (tt ? 0.3 : q.link ? 0.45 : 0.6) && Math.abs(s.pos.y - q.y) < (tt ? 0.5 : 1.4)) { this.pi++; if (!this.stuckT) this.stuckN = Math.max(0, this.stuckN - 1); continue; } break; }
     if (this.pi >= P.length) { return true; }
     const q = P[this.pi]; let dx = q.x - s.pos.x, dz = q.z - s.pos.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     // 아군과 거리 두기
@@ -134,7 +137,7 @@ export class Brain {
     const ahead = P[Math.min(P.length - 1, this.pi + (l < 3 ? 1 : 0))]; this.lookX = ahead.x; this.lookY = ahead.y; this.lookZ = ahead.z; if (l < 1.2 && ahead === q) { this.lookX = s.pos.x + dx * 4; this.lookZ = s.pos.z + dz * 4; }
     const facing = c.mz > 0.6; c.sprint = canSprint && this.sprintOk !== false && facing && now - this.s.lastHurt > (this.dash ? 0.3 : 1.2) && (this.dash || !(this.tgt && now - this.tgt.seen < 1.6)) && s.wep.rl <= 0; if (now - s.lastHurt < 0.6 && s.speed > 5.5 && this.rng.chance(dt * 1.2)) c.slide = true;
     // 끼임 감지
-    if (now > this.chk) { const mv = Math.hypot(s.pos.x - this.lx, s.pos.z - this.lz); this.lx = s.pos.x; this.lz = s.pos.z; this.chk = now + 0.8; if (mv < 0.35) { this.stuckN++; this.stuckT += 0.8; G.stuckMax = Math.max(G.stuckMax || 0, this.stuckT); if (this.stuckN === 1) c.jump = true; else if (this.stuckN === 2) { /* 모서리에 걸렸으면 직전 지점으로 물러났다가 다시 간다 */ if (this.pi > 0) this.pi--; this.side = this.rng.sign(); this.sideT = now + 0.5; } else if (this.stuckN === 3 && this.goal) this.setGoal(this.goal); else if (this.stuckN > 4) { this.stuckN = 0; this.goal = null; this.path = null; this.nextGoal = 0; const n = G.nav.nearest(s.pos.x, s.pos.y, s.pos.z); if (this.stuckT > 6 && n >= 0) { G.stuckLog && G.stuckLog.push({ x: +s.pos.x.toFixed(1), y: +s.pos.y.toFixed(1), z: +s.pos.z.toFixed(1), q: [+q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1), q.link] }); const b = this.pi > 0 && P[this.pi - 1], p = b && dist2(s.pos, b) < 4 && Math.abs(b.y - s.pos.y) < 1.5 ? b : G.nav.pos(n); s.pos.x = p.x; s.pos.y = p.y + 0.02; s.pos.z = p.z; this.stuckT = 0; } } } else this.stuckT = 0; }
+    if (now > this.chk) { const mv = Math.hypot(s.pos.x - this.lx, s.pos.z - this.lz); this.lx = s.pos.x; this.lz = s.pos.z; this.chk = now + 0.8; if (mv < 0.35) { this.stuckN++; this.stuckT += 0.8; G.stuckMax = Math.max(G.stuckMax || 0, this.stuckT); if (this.stuckN === 1) c.jump = true; else if (this.stuckN === 2) { /* 모서리에 걸렸으면 직전 지점으로 물러났다가 다시 간다 */ if (this.pi > 0) this.pi--; this.tight = now + 3; /* 경사로 옆구리에 붙었으면 그 지점을 정확히 밟고 올라간다 */ this.side = this.rng.sign(); this.sideT = now + 0.5; } else if (this.stuckN === 3 && this.goal) this.setGoal(this.goal); else if (this.stuckN > 4) { this.stuckN = 0; this.goal = null; this.path = null; this.nextGoal = 0; const n = G.nav.nearest(s.pos.x, s.pos.y, s.pos.z); if (this.stuckT > 6 && n >= 0) { G.stuckLog && G.stuckLog.push({ x: +s.pos.x.toFixed(1), y: +s.pos.y.toFixed(1), z: +s.pos.z.toFixed(1), q: [+q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1), q.link] }); const b = this.pi > 0 && P[this.pi - 1], p = b && dist2(s.pos, b) < 4 && Math.abs(b.y - s.pos.y) < 1.5 ? b : G.nav.pos(n); s.pos.x = p.x; s.pos.y = p.y + 0.02; s.pos.z = p.z; this.stuckT = 0; } } } else this.stuckT = 0; }
     return false;
   }
 }

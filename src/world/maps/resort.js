@@ -1,3 +1,4 @@
+import * as land from '../landmarks.js';
 import { fbm, smooth, hypot2 } from '../../core/math.js';
 import { win, door, hole, N, near, inBox, outerForest, innerTrees, crates, booms, fenceLine, basecamp, shell, bulb } from './common.js';
 // 스키 리조트: 맑은 낮. 북쪽 슬로프와 돌아가는 리프트, 하프파이프, 남쪽 2층 산장
@@ -48,7 +49,7 @@ export default {
   lift(k) { // 돌아가는 리프트
     const H = 6.6, y = k.site(LX, 5.4, 8, 8, 0, 0.1), y2 = k.site(LX, -51, 8, 6, 0, 0.1); if (!k.pass) return;
     const cy = (z) => (z > -11 ? H - (z > 0 ? (z / 6) * 2.6 : 0) : z < -46 ? H + slope(-46) - ((-46 - z) / 5) * 2.4 : H + slope(z));
-    for (const z of [0, -11, -23, -35, -46]) { const b = k.gy(LX, z), h = cy(z) - b; k.cyl('plain', LX, b - 0.5, z, 0.26, h + 0.9, { seg: 10, color: 0xd8dce0, metal: 0.3, phys: 'metal' }); k.box('panel', LX, b + h + 0.28, z, 5, 0.26, 0.34, { color: 0x2a62c8, phys: 'metal' }); for (const s of [-1, 1]) for (const q of [-0.5, 0, 0.5]) k.cyl('plain', LX + s * 2.1, b + h + 0.12, z + q, 0.15, 0.1, { rz: 1.5708, center: true, seg: 10, color: 0x1a1d20, bottom: true, ...N }); k.cyl('concrete', LX, b - 0.4, z, 0.7, 0.75, { seg: 10 }); }
+    for (const z of [0, -11, -23, -35, -46]) { const b = k.gy(LX, z), h = cy(z) - b; land.lift(k, LX, b, z, h); k.cyl('plain', LX, b - 0.5, z, 0.26, h + 0.9, { seg: 10, color: 0xd8dce0, metal: 0.3, phys: 'metal' }); k.box('panel', LX, b + h + 0.28, z, 5, 0.26, 0.34, { color: 0x2a62c8, phys: 'metal' }); for (const s of [-1, 1]) for (const q of [-0.5, 0, 0.5]) k.cyl('plain', LX + s * 2.1, b + h + 0.12, z + q, 0.15, 0.1, { rz: 1.5708, center: true, seg: 10, color: 0x1a1d20, bottom: true, ...N }); k.cyl('concrete', LX, b - 0.4, z, 0.7, 0.75, { seg: 10 }); }
     const up = [], n = 26; for (let i = 0; i <= n; i++) { const z = 5 - (i / n) * 56; up.push([LX - 2.1, cy(z), z]); }
     const dn = up.map(([, h, z]) => [LX + 2.1, h, z]).reverse(), bend = (z, h, s) => [0.25, 0.5, 0.75].map((t) => [LX - 2.1 * Math.cos(t * Math.PI) * s, h, z - Math.sin(t * Math.PI) * 2.1 * s]), P = [...up, ...bend(-51, cy(-51), 1), ...dn, ...bend(5, cy(5), -1)];
     for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; k.wire([a[0], a[1] + 0.02, a[2]], [b[0], b[1] + 0.02, b[2]], 0); }

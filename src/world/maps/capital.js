@@ -1,3 +1,4 @@
+import * as land from '../landmarks.js';
 import { fbm, smooth, hypot2 } from '../../core/math.js';
 import { win, door, hole, N, near, inBox, crates, booms, shell, bulb } from './common.js';
 import { craterH } from './war.js';
@@ -9,7 +10,7 @@ const lift = (x) => PH * smooth(62, 73, x);
 const P = (x, z, r, o) => ({ x, y: Math.round(lift(x) * 10) / 10, z, r, ...o });
 // 두 층짜리 큰 홀: 가운데가 천장까지 트이고 둘레로 회랑이 돈다. 계단은 서쪽과 동쪽에 하나씩
 function grand(k, q) {
-  const { W, D, F, a, b, U = 3.8 } = q; shell(k, W, D, F, [q.g, { ...q.u, h: U, holes: [[-a, a, -b, b]] }], { color: q.color, icolor: q.icolor, out: q.out || 'plaster', inn: 'plaster', floor: q.floor || 'tile', fcolor: q.fcolor, floor2: q.floor2 || 'woodfloor', fcolor2: q.fcolor2 || 0x7a5636, base: 'ashlar', bcolor: 0x9a9a94, frame: q.frame || 0xf0ead8 }); if (!k.pass) return; const rl = { color: q.rail || GOLD }, L = Math.min(5.8, b * 1.7 - 0.4), s = { snow: false, color: q.stc || 0x8a7a6a, rail: [-1, 1], railc: q.rail || GOLD }, X = a - 1.35;
+  const { W, D, F, a, b, U = 3.8 } = q; land.colonnade(k, W, D, F + U); shell(k, W, D, F, [q.g, { ...q.u, h: U, holes: [[-a, a, -b, b]] }], { color: q.color, icolor: q.icolor, out: q.out || 'plaster', inn: 'plaster', floor: q.floor || 'tile', fcolor: q.fcolor, floor2: q.floor2 || 'woodfloor', fcolor2: q.fcolor2 || 0x7a5636, base: 'ashlar', bcolor: 0x9a9a94, frame: q.frame || 0xf0ead8 }); if (!k.pass) return; const rl = { color: q.rail || GOLD }, L = Math.min(5.8, b * 1.7 - 0.4), s = { snow: false, color: q.stc || 0x8a7a6a, rail: [-1, 1], railc: q.rail || GOLD }, X = a - 1.35;
   for (const [x0, z0, x1, z1] of [[-a, -b, a - 2.7, -b], [-a + 2.7, b, a, b], [-a, -b, -a, b], [a, -b, a, b]]) k.rail(x0, z0, x1, z1, F + 0.1, rl); k.stairs(-X, 0.1, b - L, L, F, 1.9, q.stm || 'tile', { ...s, yaw: -Math.PI / 2 }); k.stairs(X, 0.1, L - b, L, F, 1.9, q.stm || 'tile', { ...s, yaw: Math.PI / 2 });
   if (q.col !== false) for (const x of q.cx || [-a, 0, a]) for (const e of [-1, 1]) k.column(x, 0.1, e * (b + 0.35), F - 0.2, 0.3, 0xc4bcac);
 }

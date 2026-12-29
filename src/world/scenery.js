@@ -24,7 +24,23 @@ export function skyline(sky, half, o = {}) {
   const r = new Rng('skyline'), L = [], n = o.n || 150; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + r.range(-0.02, 0.02), k = i % 3, R = half * (0.98 + k * 0.34) * r.range(0.96, 1.1) * (1 + 0.12 * Math.abs(Math.sin(a * 2))), w = r.range(12, 24), d = r.range(12, 24), H = r.range(16, 34) * (1 + k * 0.62) * (r.chance(0.14) ? 1.7 : 1); L.push([Math.cos(a) * R, Math.sin(a) * R, w, H, d, -a + r.range(-0.12, 0.12), r.next()]); if (r.chance(0.4)) L.push([Math.cos(a) * R, Math.sin(a) * R, w * 0.55, H + r.range(4, 12), d * 0.55, -a, r.next()]); }
   const g = new THREE.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0); const sd = new Float32Array(L.length), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(); L.forEach((q, i) => (sd[i] = q[6])); g.setAttribute('aS', new THREE.InstancedBufferAttribute(sd, 1));
   const m = new THREE.ShaderMaterial({ uniforms: { ...U, sunCol: { value: new THREE.Color(sky.sunColor).multiplyScalar(sky.sunI * 0.3) }, amb: { value: new THREE.Color(sky.hemiS).multiplyScalar(0.42 * sky.amb) }, lit: { value: o.lit === undefined ? 0.35 : o.lit }, glow: { value: o.glow || 1.6 } }, vertexShader: 'attribute float aS; varying vec3 vP, vN; varying vec3 vL; varying float vS; void main(){ vec4 w = instanceMatrix * vec4(position, 1.0); vP = w.xyz; vN = normalize(mat3(instanceMatrix) * (normal / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz)))); vec3 s = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vL = vec3(abs(normal.x) > 0.5 ? position.z * s.z : position.x * s.x, position.y * s.y, abs(normal.y)); vS = aS; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `varying vec3 vP, vN, vL; varying float vS; uniform vec3 sunCol, amb; uniform float lit, glow, uTime; ${FOG_GLSL} ${HASH} void main(){ vec3 N = normalize(vN); vec3 alb = mix(vec3(0.30, 0.33, 0.37), vec3(0.42, 0.36, 0.31), step(0.6, vS)) * (0.7 + vS * 0.5); vec3 em = vec3(0.0); if (vL.z > 0.5) alb = vec3(0.85, 0.89, 0.93); else { vec2 c = vec2(2.6 + floor(vS * 3.0) * 0.5, 3.3); vec2 q = vL.xy / c, i = floor(q), f = fract(q); float win = step(0.16, f.x) * step(f.x, 0.84) * step(0.24, f.y) * step(f.y, 0.8); float hh = h(i + floor(vS * 977.0)); float on = step(1.0 - lit, hh); vec3 wc = mix(vec3(1.0, 0.78, 0.45), vec3(0.72, 0.88, 1.0), step(0.8, h(i + 19.0 + floor(vS * 311.0)))); alb = mix(alb, vec3(0.06, 0.09, 0.12), win); em = wc * win * on * glow * (0.5 + 0.7 * h(i + 7.0)); float led = smoothstep(0.93, 0.97, f.y); alb = mix(alb, vec3(0.8, 0.85, 0.9), led * 0.6); } vec3 c = alb * (sunCol * max(dot(N, sunDir), 0.0) + amb) + em; gl_FragColor = vec4(applyFog(c, vP), 1.0); }` });
+    fragmentShader: `varying vec3 vP, vN, vL; varying float vS; uniform vec3 sunCol, amb; uniform float lit, glow, uTime; ${FOG_GLSL} ${HASH} void main(){ vec3 N = normalize(vN); vec3 alb = mix(vec3(0.30, 0.33, 0.37), vec3(0.42, 0.36, 0.31), step(0.6, vS)) * (0.7 + vS * 0.5); vec3 em = vec3(0.0); if (vL.z > 0.5) alb = vec3(0.85, 0.89, 0.93); else { float seed=floor(vS*977.);
+      vec2 cell=vL.xy/vec2(1.72+floor(vS*3.)*.36,3.34);
+      vec2 i=floor(cell), f=fract(cell), aa=min(fwidth(cell)*.5,vec2(.3));
+      float floorKey=h(vec2(i.y,seed));
+      float zone=h(vec2(floor(i.x/3.),i.y)+seed);
+      float on=smoothstep(.76,.86, .52*zone+.34*floorKey+.14*h(i+seed)+lit*.79);
+      vec2 pane=1.-smoothstep(vec2(.443,.355)-aa,vec2(.443,.355)+aa,abs(f-.515));
+      float w=pane.x*pane.y;
+      float divider=1.-smoothstep(.009,.025+aa.x,abs(f.x-.5));
+      float blind=step(.74,h(i+seed+13.))*smoothstep(.57,.61,f.y);
+      vec3 light=mix(vec3(1.,.55,.21),vec3(.52,.82,1.),step(.48,h(vec2(floor(i.y/4.),seed))));
+      alb=mix(alb,vec3(.056,.13,.18)+.09*floorKey,w);
+      alb*=.65+.35*smoothstep(.0,.25,f.y);
+      em=light*w*on*glow*(.24+.32*f.y+.31*h(i+7.))*(1.-divider*.8)*(1.-blind*.65);
+      float strip=smoothstep(.92,.99,f.y)*step(.76,vS)*step(.8,floorKey);
+      em+=vec3(.29,.64,1.)*strip*.69*lit;
+    } vec3 c = alb * (sunCol * max(dot(N, sunDir), 0.0) + amb) + em; gl_FragColor = vec4(applyFog(c, vP), 1.0); }` });
   const im = new THREE.InstancedMesh(g, m, L.length); L.forEach((q, i) => im.setMatrixAt(i, M4.compose(P.set(q[0], -4, q[1]), Q.setFromAxisAngle(up, q[5]), S.set(q[2], q[3] + 4, q[4])))); im.frustumCulled = false; im.renderOrder = 790; return im;
 }
 // 움직이는 장식. kit.spins 항목:

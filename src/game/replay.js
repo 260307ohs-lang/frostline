@@ -31,12 +31,12 @@ export class Replay {
     let i0 = i1; while (i0 > 0 && R[i0 - 1].a[ki * F + al] && R[i0 - 1].t > tk - PRE) i0--; let i2 = i1; while (i2 < R.length - 1 && R[i2 + 1].a[ki * F + al] && R[i2 + 1].t < tk + POST) i2++; if (R[i1].t - R[i0].t < 0.8) return false;
     this.k = k; this.ki = ki; this.tk = tk; this.t = R[i0].t; this.t1 = R[i2].t; this.t0 = this.t; this.c = i0; this.ec = this.evs.findIndex((e) => e.t >= this.t); if (this.ec < 0) this.ec = this.evs.length; this.wc = new Map(); this.bul = []; this.nades = []; this.smokes = G.match.combat.smokes; this.age = 0;
     const ss = this.ss; this.gh = G.soldiers.map((s) => { const g = Object.create(Soldier.prototype); Object.assign(g, { id: s.id, name: s.name, team: s.team, isPlayer: s === k, real: s, vnt: s.vnt, view: s.view, melee: s.melee, nadeDef: s.nadeDef, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, slot: 0, weps: [null], supp: 0, breath: 1, inspectT: 0, gmat: null, hp: 100, maxHp: 100, stShots: 0 }); return g; });
-    this.on = true; this.pose(); for (const g of this.gh) { const v = g.view; if (!v) continue; v.s = g; v.gunKey = ''; v.hidden = g === this.gh[ki]; v.phase = v.phase || 0; } const P = ss.pv; P.mesh.material = sharedMat; this.pg = P.ghost; P.ghost = null; for (const c of ss.cor.pool) if (c && c.born >= this.t) this.vis(c, 0); if (!this.cor) this.cor = new Corpses(ss.R.scene, 8);
+    this.on = true; this.pose(); for (const g of this.gh) { const v = g.view; if (!v) continue; v.s = g; v.gunKey = ''; v.hidden = g === this.gh[ki]; v.fresh = true; v.set = false; v.gait.on = false; } const P = ss.pv; P.mesh.material = sharedMat; this.pg = P.ghost; P.ghost = null; for (const c of ss.cor.pool) if (c && c.born >= this.t) this.vis(c, 0); if (!this.cor) this.cor = new Corpses(ss.R.scene, 8);
     ss.vm.attach(this.gh[ki]); ss.setThird(false); ss.fx.mute = ss.au.mute = true; ss.fx.rep = this; ss.R.fx.fade = 1; this.py = this.gh[ki].yaw; this.pp = this.gh[ki].pitch; return true;
   }
   vis(c, m) { c.mesh.layers.mask = c.gun.layers.mask = m; }
   stop() {
-    if (!this.on) return; this.on = false; const ss = this.ss; for (const g of this.gh) { const v = g.view; if (!v) continue; v.s = g.real; v.gunKey = ''; v.hidden = false; } const P = ss.pv; if (P) { P.mesh.material = this.pg; P.ghost = this.pg; } for (const c of ss.cor.pool) if (c) this.vis(c, 1); this.cor.clear(); if (G.player && G.player.weps.length) ss.vm.attach(G.player); ss.vm.flash.visible = false; ss.setThird(true); ss.fx.mute = ss.au.mute = false; ss.au.me = null; ss.fx.rep = null; ss.R.fx.fade = 1; while (this.fr.length) this.free.push(this.fr.pop()); this.evs.length = 0; this.gh = null;
+    if (!this.on) return; this.on = false; const ss = this.ss; for (const g of this.gh) { const v = g.view; if (!v) continue; v.s = g.real; v.gunKey = ''; v.hidden = false; v.fresh = true; v.set = false; v.gait.on = false; } const P = ss.pv; if (P) { P.mesh.material = this.pg; P.ghost = this.pg; } for (const c of ss.cor.pool) if (c) this.vis(c, 1); this.cor.clear(); if (G.player && G.player.weps.length) ss.vm.attach(G.player); ss.vm.flash.visible = false; ss.setThird(true); ss.fx.mute = ss.au.mute = false; ss.au.me = null; ss.fx.rep = null; ss.R.fx.fade = 1; while (this.fr.length) this.free.push(this.fr.pop()); this.evs.length = 0; this.gh = null;
   }
   // 현재 시각 t 의 자세를 유령들에게 입힌다
   pose() {
@@ -52,10 +52,10 @@ export class Replay {
     const fx = ss.fx, au = ss.au, E = this.evs; au.me = K; while (this.ec < E.length && E[this.ec].t <= this.t) {
       const e = E[this.ec++], s = this.gh[e.s];
       if (e.n === 'shot') { if (!s) continue; if (s === K) { ss.vm.onShot(e.W); s.lastShot = G.time; } fx.play('shot', s, e.W); au.mute = false; au.re('shot', s, e.W); au.mute = true; }
-      else if (e.n === 'step') { if (s === K) ss.vm.ly.push(-0.05 - e.l * 0.07); if (s) au.re('step', s, e.m, e.l); }
+      else if (e.n === 'step') { if (s === K) ss.vm.onStep(e.l); if (s) au.re('step', s, e.m, e.l); }
       else if (e.n === 'melee') au.re('melee', s);
       else if (e.n === 'impact') { fx.play('impact', e.b, e.h); au.re('impact', e.b, e.h); }
-      else if (e.n === 'hitBody') { fx.play('hitBody', s, this.gh[e.v], e.h); au.re('hitBody', s, null, e.h); if (s === K) this.hm = 1; }
+      else if (e.n === 'hitBody') { fx.play('hitBody', s, this.gh[e.v], e.h); au.re('hitBody', s, null, e.h); { const g = this.gh[e.v]; if (g && g.view && g.view.flinch) g.view.flinch(e.h); } if (s === K) this.hm = 1; }
       else if (e.n === 'explode') { fx.play('explode', e.x, e.y, e.z, e.r, e.w); au.re('explode', e.x, e.y, e.z); }
       else if (e.n === 'nadePop') { fx.play('nadePop', e.g); au.re('nadePop', e.g); }
       else if (e.n === 'bullet') this.bul.push({ ...e, s, r: e, id: 0, x0: e.x, y0: e.y, z0: e.z, dist: 0 });

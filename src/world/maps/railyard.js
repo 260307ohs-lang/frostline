@@ -1,3 +1,4 @@
+import * as land from '../landmarks.js';
 import { fbm, smooth } from '../../core/math.js';
 import { win, door, hole, N, near, inBox, outerForest, innerTrees, fenceLine, bulb, office, shell as frame } from './common.js';
 import { railBed } from './war.js';
@@ -7,7 +8,7 @@ const TR = [-13, -4.5, 4.5, 13], MZ = -4.5, GATE = 126, C = [0xa8432c, 0x2f5f7f,
 export default {
   id: 'railyard', op: true, name: '노을 조차장', sub: '산악 철도 · 해 지기 직전의 240m 조차장', weather: ['−12°C', '8m/s', '150m'], bx: 122, bz: 54, half: 166, sight: 120, line: { z: MZ, y: 0.36, gate: GATE },
   desc: '화물차 사이의 근접전과 육교 위의 장거리전이 이어지는 대형 조차장. 본선으로는 장갑열차가 들어온다.',
-  sky: { type: 'dusk', sun: [-0.86, 0.2, 0.36], sunColor: 0xffa365, sunI: 3.3, top: 0x35558f, mid: 0xb58fa6, hor: 0xffc793, ground: 0xc7a9a8, fog: 0xdcb0a0, fogSun: 0xffb36e, fogD: 0.0056, amb: 0.85, hemiS: 0x9db4e4, hemiG: 0xa48c98, expo: 1.18, snow: 0.35, wind: [2.2, -0.6], cloud: 0.5, aurora: 0, rays: 0.95, sat: 1.12, lampK: 5.5 },
+  sky: { type: 'dusk', sun: [-0.86, 0.2, 0.36], sunColor: 0xffa365, sunI: 3.3, top: 0x35558f, mid: 0xb58fa6, hor: 0xffc793, ground: 0xc7a9a8, fog: 0xcfa698, fogSun: 0xffb36e, fogD: 0.0052, amb: 0.78, hemiS: 0x9db4e4, hemiG: 0xa48c98, expo: 1.12, snow: 0.35, wind: [2.2, -0.6], cloud: 0.5, aurora: 0, rays: 0.95, sat: 1.12, lampK: 5.5 },
   menu: [{ p: [-104, 3.2, 8.6], t: [-60, 3.4, -4], fov: 56, d: [0.5, 0.12, 0.3], c: [-101.6, 5.4, 1.2] }], labels: [[-66, -26, '신호소'], [-66, 27, '화차 정비장'], [-28, 30, '제2화물창고'], [-28, -30, '급탄소'], [6, -31, '설산역'], [6, 0, '육교'], [50, 32, '정비고'], [50, -31, '전차대'], [90, -28, '탄약 적재장'], [92, 27, '철도 본부'], [-104, 0, '서쪽 굴'], [108, 0, '동쪽 굴']],
   height(x, z) {
     let h = fbm(x * 0.02 + 1.3, z * 0.02 + 8.2, 4) * 2.2 + fbm(x * 0.1, z * 0.1, 2) * 0.35; h *= smooth(20, 32, Math.abs(z)) * 0.9 + 0.04; h += 1.2 * smooth(-22, -30, z) + 0.8 * smooth(38, 48, z);
@@ -67,7 +68,7 @@ export default {
   },
   // 화물차: box 닫힌 유개차, open 양쪽 문이 열린 유개차, flat 컨테이너를 실은 평판차, tank 유조차, loco 기관차
   car(k, x, z, type, color) {
-    if (!k.pass) return; const g = k.gy(x, z) + 0.12, L = type === 'loco' ? 13 : 11.5, D = 2.8, F = 0.95; k.push(x, g, z); const dk = 0x25282c; for (const s of [-1, 1]) { k.box('plain', s * (L / 2 - 2), 0.28, 0, 2.6, 0.3, 1.7, { color: dk, col: false, snow: false }); for (const q of [-0.8, 0.8]) for (const e of [-1, 1]) k.cyl('plain', s * (L / 2 - 2) + q, 0.42, e * 0.72, 0.42, 0.12, { rx: 1.5708, center: true, seg: 12, color: 0x5d5148, metal: 1, col: false, snow: false }); k.box('plain', s * (L / 2 + 0.25), 0.62, 0, 0.6, 0.2, 0.24, { color: dk, col: false, snow: false }); }
+    if (!k.pass) return; const g = k.gy(x, z) + 0.12, L = type === 'loco' ? 13 : 11.5, D = 2.8, F = 0.95; k.push(x, g, z); land.trainCar(k, L, D, type); const dk = 0x25282c; for (const s of [-1, 1]) { k.box('plain', s * (L / 2 - 2), 0.28, 0, 2.6, 0.3, 1.7, { color: dk, col: false, snow: false }); for (const q of [-0.8, 0.8]) for (const e of [-1, 1]) k.cyl('plain', s * (L / 2 - 2) + q, 0.42, e * 0.72, 0.42, 0.12, { rx: 1.5708, center: true, seg: 12, color: 0x5d5148, metal: 1, col: false, snow: false }); k.box('plain', s * (L / 2 + 0.25), 0.62, 0, 0.6, 0.2, 0.24, { color: dk, col: false, snow: false }); }
     k.solid(0, 0, 0, L - 0.3, 0.82, 1.7, { phys: 'metal' }); k.box('plain', 0, F - 0.2, 0, L, 0.2, D, { color: dk, phys: 'metal', snow: false });
     if (type === 'box' || type === 'open') {
       const H = 2.75, t = 0.1; if (type === 'box') { k.box('planks', 0, F, 0, L, H, D, { color, phys: 'wood', vert: true }); for (const s of [-1, 1]) { k.box('panel', 0, F + 0.05, s * (D / 2 + 0.04), 2.6, H - 0.2, 0.08, { color: shade(color, 0.8), col: false }); k.box('plain', 0.95, F + 1.1, s * (D / 2 + 0.1), 0.08, 0.5, 0.06, { color: 0xb8bec4, col: false, metal: 1 }); } }
