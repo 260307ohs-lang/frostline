@@ -2,6 +2,7 @@
 import { G } from '../core/g.js';
 import { clamp, wrapPi, DEG, hypot2, dist2 } from '../core/math.js';
 import { MASK } from '../engine/physics.js';
+import { TANK } from './armor.js';
 export const SKILL = {
   easy:   { react: 0.62, err: 3.4, track: 5.5, turn: 230, fov: 95, see: 0.7, burst: 0.8, lead: 0.4, nade: 0.05, head: 0.05 },
   normal: { react: 0.42, err: 2.1, track: 7.5, turn: 320, fov: 108, see: 1, burst: 1, lead: 0.7, nade: 0.1, head: 0.14 },
@@ -18,7 +19,7 @@ export class Brain {
   onHurt(src) { this.onShotAt(src); if (src && src.alive) this._m(src).aw = Math.max(this._m(src).aw, 0.8); }
   _m(e) { let m = this.mem.get(e.id); if (!m) { m = { e, aw: 0, vis: false, t: -99, x: 0, y: 0, z: 0, seen: -99 }; this.mem.set(e.id, m); } return m; }
   sense(dt) {
-    const s = this.s, W = G.world, now = G.time; s.eye(E); const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), half = Math.cos((this.sk.fov / 2) * DEG), FL = G.match.flares, dark = FL && FL.night, far = Math.min(G.map.sight || 110, 130) * (1 - 0.42 * (G.storm || 0)); this.blindNow = s.blind > 0.6;
+    const s = this.s, W = G.world, now = G.time; s.eye(E); const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), half = Math.cos((this.sk.fov / 2) * DEG), FL = G.match.flares, dark = FL && FL.night, far = Math.min(G.map.sight || 110, 130) * G.wx.see; this.blindNow = s.blind > 0.6;
     for (const e of G.soldiers) {
       if (e.team === s.team || e === s) continue; const m = this._m(e); if (!e.alive) { m.vis = false; m.aw = 0; m.t = -99; continue; }
       const dx = e.pos.x - s.pos.x, dz = e.pos.z - s.pos.z, d = hypot2(dx, dz); let vis = false;
@@ -126,12 +127,14 @@ export class Brain {
     const q = P[this.pi]; let dx = q.x - s.pos.x, dz = q.z - s.pos.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     // 아군과 거리 두기
     for (const o of G.soldiers) if (o !== s && o.alive && o.team === s.team) { const ex = s.pos.x - o.pos.x, ez = s.pos.z - o.pos.z, e2 = ex * ex + ez * ez; if (e2 < 1.4 && e2 > 0.001 && s.id > o.id) { const e = Math.sqrt(e2); dx += (ex / e) * 0.55; dz += (ez / e) * 0.55; } }
+    // 육상함 차체에 막히면 가까운 모서리 쪽으로 옆구리를 타고 돌아간다
+    const tk = G.mode && G.mode.tanks; if (tk && tk.length) for (const t of tk) { if (Math.abs(s.pos.y - t.y) > 1.7) continue; const [lx, lz] = t.loc(s.pos.x, s.pos.z), A = TANK.hw + 1.25, B = TANK.hl + 1.35; if (Math.abs(lx) > A || Math.abs(lz) > B) continue; const cs = Math.cos(t.yaw), sn = Math.sin(t.yaw), ux = dx * cs - dz * sn, uz = dx * sn + dz * cs, [gx, gz] = t.loc(q.x, q.z), nx = lx / A, nz = lz / B; if (ux * nx + uz * nz > -0.1 || (Math.abs(gx) < TANK.hw && Math.abs(gz) < TANK.hl)) continue; let tx = -nz / B, tz = nx / A; /* 양 끝 가운데 돌아가는 길이 짧은 쪽. 가까워질수록 같은 쪽이 유지된다 */ const k = Math.abs(nx) > Math.abs(nz) ? tz * (lz + gz) : tx * (lx + gx); if (Math.abs(k) > 1e-3 ? k < 0 : s.id & 1) { tx = -tx; tz = -tz; } const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl; dx = tx * cs + tz * sn; dz = -tx * sn + tz * cs; }
     this.moveDir(dx, dz); if (this.side && now < this.sideT) { const px = -dz * this.side, pz = dx * this.side; this.moveDir(dx * 0.4 + px, dz * 0.4 + pz); }
     if (q.link === 2 && l < 1.6) c.jump = true;
     const ahead = P[Math.min(P.length - 1, this.pi + (l < 3 ? 1 : 0))]; this.lookX = ahead.x; this.lookY = ahead.y; this.lookZ = ahead.z; if (l < 1.2 && ahead === q) { this.lookX = s.pos.x + dx * 4; this.lookZ = s.pos.z + dz * 4; }
     const facing = c.mz > 0.6; c.sprint = canSprint && this.sprintOk !== false && facing && now - this.s.lastHurt > (this.dash ? 0.3 : 1.2) && (this.dash || !(this.tgt && now - this.tgt.seen < 1.6)) && s.wep.rl <= 0; if (now - s.lastHurt < 0.6 && s.speed > 5.5 && this.rng.chance(dt * 1.2)) c.slide = true;
     // 끼임 감지
-    if (now > this.chk) { const mv = Math.hypot(s.pos.x - this.lx, s.pos.z - this.lz); this.lx = s.pos.x; this.lz = s.pos.z; this.chk = now + 0.8; if (mv < 0.35) { this.stuckN++; this.stuckT += 0.8; G.stuckMax = Math.max(G.stuckMax || 0, this.stuckT); if (this.stuckN === 1) c.jump = true; else if (this.stuckN === 2) { this.side = this.rng.sign(); this.sideT = now + 0.7; } else if (this.stuckN === 3 && this.goal) this.setGoal(this.goal); else if (this.stuckN > 4) { this.stuckN = 0; this.goal = null; this.path = null; this.nextGoal = 0; const n = G.nav.nearest(s.pos.x, s.pos.y, s.pos.z); if (this.stuckT > 6 && n >= 0) { G.stuckLog && G.stuckLog.push({ x: +s.pos.x.toFixed(1), y: +s.pos.y.toFixed(1), z: +s.pos.z.toFixed(1), q: [+q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1), q.link] }); const p = G.nav.pos(n); s.pos.x = p.x; s.pos.y = p.y + 0.02; s.pos.z = p.z; this.stuckT = 0; } } } else this.stuckT = 0; }
+    if (now > this.chk) { const mv = Math.hypot(s.pos.x - this.lx, s.pos.z - this.lz); this.lx = s.pos.x; this.lz = s.pos.z; this.chk = now + 0.8; if (mv < 0.35) { this.stuckN++; this.stuckT += 0.8; G.stuckMax = Math.max(G.stuckMax || 0, this.stuckT); if (this.stuckN === 1) c.jump = true; else if (this.stuckN === 2) { /* 모서리에 걸렸으면 직전 지점으로 물러났다가 다시 간다 */ if (this.pi > 0) this.pi--; this.side = this.rng.sign(); this.sideT = now + 0.5; } else if (this.stuckN === 3 && this.goal) this.setGoal(this.goal); else if (this.stuckN > 4) { this.stuckN = 0; this.goal = null; this.path = null; this.nextGoal = 0; const n = G.nav.nearest(s.pos.x, s.pos.y, s.pos.z); if (this.stuckT > 6 && n >= 0) { G.stuckLog && G.stuckLog.push({ x: +s.pos.x.toFixed(1), y: +s.pos.y.toFixed(1), z: +s.pos.z.toFixed(1), q: [+q.x.toFixed(1), +q.y.toFixed(1), +q.z.toFixed(1), q.link] }); const b = this.pi > 0 && P[this.pi - 1], p = b && dist2(s.pos, b) < 4 && Math.abs(b.y - s.pos.y) < 1.5 ? b : G.nav.pos(n); s.pos.x = p.x; s.pos.y = p.y + 0.02; s.pos.z = p.z; this.stuckT = 0; } } } else this.stuckT = 0; }
     return false;
   }
 }

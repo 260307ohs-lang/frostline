@@ -14,8 +14,16 @@ import march2 from './music/march2.aac';
 import fate2 from './music/fate2.aac';
 import win2 from './music/win2.aac';
 import drop from './music/drop.aac';
-const FILE = { rise, storm, march, iron, fate, glory, win, ash, dusk, rise2, storm2, march2, fate2, win2, drop };
-export const CREDITS = ['Uprising', 'Song Of The Forge', 'Juggernaut', 'Fate and Fortune', 'Victor Lux', 'This Too Shall Pass', 'Hyperion', 'Vanguard', 'The Endurance', 'Ignis', 'Terminus'];
+import atlas from './music/atlas.aac';
+import legion from './music/legion.aac';
+import outbreak from './music/outbreak.aac';
+import clash from './music/clash.aac';
+import crown from './music/crown.aac';
+import dawn from './music/dawn.aac';
+import noel from './music/noel.aac';
+const FILE = { rise, storm, march, iron, fate, glory, win, ash, dusk, rise2, storm2, march2, fate2, win2, drop, atlas, legion, outbreak, clash, crown, dawn, noel };
+export const CREDITS = ['Uprising', 'Song Of The Forge', 'Juggernaut', 'Fate and Fortune', 'Victor Lux', 'This Too Shall Pass', 'Hyperion', 'Vanguard', 'The Endurance', 'Ignis', 'Terminus', 'Omega', 'Legionnaire (2022 Remaster)', 'Monomyth – The Encounter', 'Goliath', 'Sentinel', 'Titan', 'O Come All Ye Faithful'];
+export const SLAM = 18.6; // outbreak 파일에서 고요를 깨고 모든 악기가 터지는 순간(초)
 export const DROP = 9.6; // storm 파일에서 총공세가 터지는 순간(초). 돌격 호루라기와 겹친다
 // at 시작 위치, L 반복 구간, n 반복 횟수(없으면 끝없이), next 다음 장면, fi 들어오는 시간, fo 앞 곡이 빠지는 시간, v 크기. 모든 파일은 앞에 0.2초 여유(PAD)를 둔다
 const PAD = 0.2;
@@ -39,11 +47,19 @@ export const CUE = {
   win2: { f: 'win2', at: 0, end: 29, fi: 0.02, fo: 0.5, v: 1.55 },
   // 공수부대가 뛰어내릴 때
   para: { f: 'drop', at: 0, end: 59.8, next: 'storm', fi: 0.02, fo: 0.5, v: 0.95 },
+  // 캠페인. 끝에서 앞부분과 겹쳐 이어진다
+  atlas: { f: 'atlas', at: 0, end: 73, next: 'atlas', fi: 2, fo: 2.6, v: 1.7 },
+  legion: { f: 'legion', at: 0, end: 71, next: 'legion', fi: 0.3, fo: 2, v: 1.5 },
+  outbreak: { f: 'outbreak', at: 0, end: 43, fi: 1, fo: 0.8, v: 1.45 },
+  clash: { f: 'clash', at: 0, L: [0, 74.68], n: 2, next: 'storm', fi: 0.05, fo: 0.6, v: 1.25 },
+  crown: { f: 'crown', at: 0, end: 52.6, next: 'crown', fi: 0.4, fo: 2, v: 1.15 },
+  dawn: { f: 'dawn', at: 0, end: 74.4, next: 'atlas', fi: 0.6, fo: 1.6, v: 0.95 },
+  noel: { f: 'noel', at: 0, end: 73, next: 'march', fi: 1, fo: 1.4, v: 1.2 },
   para2: { f: 'drop', at: 0, end: 59.8, next: 'storm2', fi: 0.02, fo: 0.5, v: 0.95 },
 };
 // 둘째 악보에 같은 장면이 없으면 첫째 악보의 곡을 쓴다
 export const cueOf = (name, set) => (set === 2 && CUE[name + '2'] ? name + '2' : name);
-const PRE = { brief: ['storm', 'march'], prep: ['march', 'glory', 'ash'], storm: ['march', 'fate'], march: ['storm', 'glory', 'fate'], iron: ['storm', 'glory', 'fate'], sector: ['march', 'fate'], fallen: ['iron', 'fate'], last: ['win', 'dusk', 'march'], brief2: ['storm2', 'march2'], prep2: ['march2', 'glory', 'ash'], storm2: ['march2', 'fate2'], march2: ['storm2', 'glory', 'fate2'], para: ['storm', 'glory', 'fate'], para2: ['storm2', 'glory', 'fate2'], last2: ['win2', 'dusk', 'march2'] };
+const PRE = { brief: ['storm', 'march'], prep: ['march', 'glory', 'ash'], storm: ['march', 'fate'], march: ['storm', 'glory', 'fate'], iron: ['storm', 'glory', 'fate'], sector: ['march', 'fate'], fallen: ['iron', 'fate'], last: ['win', 'dusk', 'march'], brief2: ['storm2', 'march2'], prep2: ['march2', 'glory', 'ash'], storm2: ['march2', 'fate2'], march2: ['storm2', 'glory', 'fate2'], para: ['storm', 'glory', 'fate'], para2: ['storm2', 'glory', 'fate2'], last2: ['win2', 'dusk', 'march2'], atlas: ['legion'], legion: ['storm', 'glory'], clash: ['storm', 'glory', 'fate'], crown: ['glory', 'win', 'dusk'], outbreak: ['legion'], noel: ['march', 'glory', 'fate'] };
 export class Music {
   constructor(ctx, out, small) { this.ctx = ctx; this.small = small; this.g = ctx.createGain(); this.g.connect(out); this.buf = new Map(); this.job = new Map(); this.cur = null; this.nx = null; this.log = []; }
   // 필요한 곡만 풀어 두고, 오래 안 쓴 것은 버린다

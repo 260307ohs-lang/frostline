@@ -79,12 +79,12 @@ export function worldMaterial(alpha = false) {
   }; m.customProgramCacheKey = () => 'world' + alpha; return m;
 }
 // 지형
-export function terrainMaterial(splat, half) {
+export function terrainMaterial(splat, half, pit, pHalf) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }); m.fog = false;
   m.onBeforeCompile = (sh) => {
-    bindShared(sh); sh.uniforms.tSplat = { value: splat }; sh.uniforms.sHalf = { value: half };
+    bindShared(sh); sh.uniforms.tSplat = { value: splat }; sh.uniforms.sHalf = { value: half }; sh.uniforms.tPit = { value: pit }; sh.uniforms.pHalf = { value: pHalf };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + PARS_V).replace('#include <fog_vertex>', MAIN_V);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + PARS_F + SNOW_LIB + 'uniform sampler2D tSplat; uniform float sHalf;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>' + PARS_F + SNOW_LIB + 'uniform sampler2D tSplat, tPit; uniform float sHalf, pHalf;')
       .replace('#include <color_fragment>', `
  vec3 gN = normalize(vWN); vec2 P = vWP.xz; float vd = length(vWP - cameraPosition); vec4 sp = texture(tSplat, (P + sHalf) / (sHalf * 2.0)); float nz = vn(P * 2.3) * 0.55 + vn(P * 7.1) * 0.3 + vn(P * 0.5) * 0.15;
  float ex = exposed(vWP + vec3(0.0, 0.12, 0.0));
@@ -95,6 +95,7 @@ export function terrainMaterial(splat, half) {
  if (w.w > 0.01) { vec4 a = texture(tAlb, vec3(P * 0.25, ${LAYER.asphalt}.0)), n = texture(tNrm, vec3(P * 0.25, ${LAYER.asphalt}.0)); float k = w.w * smoothstep(0.1, 0.5, w.w + 0.2 - a.r * 0.3); col = mix(col, a.rgb, k); nm = mix(nm, (n.xy - 0.5) * 2.0, k); ro = mix(ro, n.b, k); sn *= 1.0 - k; }
  if (w.y > 0.01) { vec4 a = texture(tAlb, vec3(vec2(P.x + P.y, vWP.y) * 0.25, ${LAYER.rock}.0)), n = texture(tNrm, vec3(vec2(P.x + P.y, vWP.y) * 0.25, ${LAYER.rock}.0)); col = mix(col, a.rgb * vec3(0.55, 0.58, 0.62), w.y); nm = mix(nm, (n.xy - 0.5) * 2.0, w.y); ro = mix(ro, 0.9, w.y); sn *= 1.0 - w.y; }
  float iceK = clamp(sp.z * 2.0 - 0.5 + (nz - 0.5) * 0.6, 0.0, 1.0); if (iceK > 0.01) { vec4 a = texture(tAlb, vec3(P * 0.16, ${LAYER.ice}.0)), n = texture(tNrm, vec3(P * 0.16, ${LAYER.ice}.0)); float dust = smoothstep(0.52, 0.78, vn(P * 0.55 + 3.0) * 0.7 + vn(P * 3.0) * 0.3); vec3 ic = mix(a.rgb * vec3(0.40, 0.57, 0.67), a0.rgb, dust); col = mix(col, ic, iceK); nm = mix(nm, (n.xy - 0.5) * 0.6, iceK * (1.0 - dust)); ro = mix(ro, mix(0.07 + n.b * 0.12, 0.75, dust), iceK); sn *= 1.0 - iceK * (1.0 - dust); }
+ float pit = texture(tPit, (P + pHalf) / (pHalf * 2.0)).r; if (pit > 0.004) { float pn = vn(P * 2.7) * 0.5 + vn(P * 8.3) * 0.32 + vn(P * 21.0) * 0.18, pe = smoothstep(0.16, 0.5, pit * 1.5 + (pn - 0.5) * 1.1 - 0.18), co = smoothstep(0.9, 1.0, pit + (pn - 0.5) * 0.12); vec4 a = texture(tAlb, vec3(P * 0.93, ${LAYER.rock}.0)), n = texture(tNrm, vec3(P * 0.93, ${LAYER.rock}.0)); vec3 so = mix(vec3(0.165, 0.125, 0.095), vec3(0.062, 0.054, 0.05), co * 0.75) * (0.62 + a.r * 0.5) * (0.62 + pn * 0.86); float lump = smoothstep(0.55, 0.85, vn(P * 5.1 + 4.0) * 0.6 + vn(P * 17.0) * 0.4); so = mix(so, vec3(0.55, 0.58, 0.62), lump * 0.35 * (1.0 - co)); col = mix(col, so, pe); nm = mix(nm, (n.xy - 0.5) * 1.5 + vec2(vn(P * 9.0 + 0.2) - vn(P * 9.0 - 0.2), vn(P * 9.0 + vec2(0.2, -0.2)) - vn(P * 9.0 - vec2(0.2, -0.2))) * 0.9, pe); ro = mix(ro, 0.95, pe); sn *= 1.0 - pe; ex = max(ex, pe); }
  col = mix(col * vec3(0.42, 0.38, 0.35), col, mix(0.35, 1.0, ex)); diffuseColor.rgb = col; vec3 wN = normalize(gN + vec3(nm.x, 0.0, -nm.y));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = ro;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(wN, 0.0)).xyz);')

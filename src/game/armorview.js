@@ -14,7 +14,7 @@ export const PAL = (t) => (t ? { A: m(0x7a5a42, 0.6, 0.35), B: m(0x4d3a2e, 0.65,
 const DK = m(0x1f2327, 0.6, 0.6), ST = m(0x6c747b, 0.4, 0.85), SN = m(0xf4f8fb, 0.95, 0), HOT = m(0xff7a22, 0.6, 0, 2.6), GL = m(0xfff0c0, 0.3, 0, 3), WD = m(0x7a5a38, 0.9, 0), RB = m(0x141618, 0.95, 0.1); export const MT = { DK, ST, SN, HOT, GL, WD, RB };
 // 궤도 옆모습(앞이 -z)
 const LOOP = [[-3.2, 0.95], [-2.75, 0.32], [-2.2, 0.06], [2.25, 0.06], [2.85, 0.36], [3.2, 0.92], [2.95, 1.32], [-2.9, 1.36]];
-function hull(t) {
+export function hull(t) {
   const g = new Parts(), { A, B, T, L } = PAL(t); for (const s of [-1, 1]) {
     slab(g, RB, LOOP.map(([z, y]) => [z * 0.965, 0.7 + (y - 0.7) * 0.93]), s * 1.06, s * 1.6); for (let i = 0; i < 6; i++) { const z = -2.1 + i * 0.86; g.cyl(B, z, 0.42, s * 1.6, s * 1.68, 0.36, { ax: 'x', n: 16 }); g.cyl(DK, z, 0.42, s * 1.66, s * 1.71, 0.24, { ax: 'x', n: 14 }); g.cyl(ST, z, 0.42, s * 1.7, s * 1.74, 0.09, { ax: 'x', n: 10 }); }
     for (const [z, y, r] of [[-2.82, 0.86, 0.36], [2.84, 0.86, 0.38]]) { g.cyl(ST, z, y, s * 1.58, s * 1.69, r, { ax: 'x', n: 14 }); g.cyl(DK, z, y, s * 1.68, s * 1.72, r * 0.5, { ax: 'x', n: 10 }); }
@@ -31,7 +31,7 @@ function hull(t) {
 }
 // 궤도판. k 는 한 칸을 셋으로 나눈 위상 0~2
 function treads(k) { const g = new Parts(), E = LOOP.map((p, i) => { const q = LOOP[(i + 1) % LOOP.length]; return [p, q, Math.hypot(q[0] - p[0], q[1] - p[1])]; }), len = E.reduce((a, e) => a + e[2], 0), n = 42, st = len / n; for (let i = 0; i < n; i++) { let d = (i + k / 3) * st, j = 0; while (d > E[j][2]) d -= E[j++][2]; const [p, q, l] = E[j], u = d / l, z = p[0] + (q[0] - p[0]) * u, y = p[1] + (q[1] - p[1]) * u, a = Math.atan2(q[1] - p[1], q[0] - p[0]); for (const s of [-1, 1]) { g.box(ST, s * 1.33, y, z, 0.64, 0.055, st * 0.84, { rx: -a, b: 0 }); g.box(DK, s * 1.33, y, z, 0.2, 0.12, st * 0.3, { rx: -a, b: 0 }); } } return toGeo(g.get('body')); }
-function turret(t) {
+export function turret(t) {
   const g = new Parts(), { A, B, T, L } = PAL(t); g.cyl(DK, 0, 0, -0.62, -0.46, 1.08, { ax: 'y', n: 26 }); slab(g, A, [[-1.42, -0.12], [-1.2, -0.46], [1.15, -0.46], [1.5, -0.05], [1.32, 0.42], [-0.92, 0.46]], -0.86, 0.86); for (const s of [-1, 1]) { g.box(A, s * 0.93, -0.03, 0.05, 0.3, 0.74, 2.0, { rz: -s * 0.16, b: 0.1 }); g.box(T, s * 1.07, -0.04, 0.62, 0.05, 0.62, 0.24, { rz: -s * 0.16, b: 0.01 }); g.box(L, s * 1.06, -0.16, -0.55, 0.06, 0.34, 0.5, { rz: -s * 0.16, b: 0.02 }); for (let i = 0; i < 3; i++) g.cyl(DK, s * (0.98 + i * 0.05), 0.24 - i * 0.1, -0.72, -0.98, 0.055, { n: 8 }); }
   g.box(B, 0, 0.02, 1.56, 1.5, 0.5, 0.42, { b: 0.06 }); g.box(SN, 0, 0.3, 1.56, 1.4, 0.08, 0.38, { b: 0.03 }); g.cyl(B, 0.36, 0.42, 0.4, 0.74, 0.36, { ax: 'y', n: 18 }); g.cyl(DK, 0.36, 0.42, 0.72, 0.78, 0.38, { ax: 'y', n: 18 }); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; g.box(GL, 0.36 + Math.cos(a) * 0.355, 0.62, 0.42 + Math.sin(a) * 0.355, 0.14, 0.07, 0.04, { ry: -a + 1.57 }); } g.cyl(B, -0.42, 0.3, 0.42, 0.52, 0.3, { ax: 'y', n: 16 }); g.box(SN, -0.36, 0.48, -0.4, 0.8, 0.06, 0.7, { b: 0.02 }); g.box(SN, 0, 0.47, 1.05, 1.3, 0.06, 0.45, { b: 0.02 });
   // 기관총좌와 안테나

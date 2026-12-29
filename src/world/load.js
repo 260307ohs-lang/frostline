@@ -4,6 +4,7 @@ import { Rng } from '../core/rng.js';
 import { World } from '../engine/physics.js';
 import { Kit } from './kit.js';
 import { Nav } from './nav.js';
+import { Craters } from './crater.js';
 import station from './maps/station.js';
 import village from './maps/village.js';
 import railyard from './maps/railyard.js';
@@ -35,6 +36,7 @@ export async function loadMap(id, seed, onP = () => {}) {
   lap('terrain'); await onP(0.2, '건물 세우는 중');
   k.rng = new Rng(seed + '/' + def.id); k.begin(1); def.build(k); lap('build'); await onP(0.4, '길 찾는 중');
   const nav = (G.nav = new Nav(w, def.bx, def.bz)); lap('nav'); await onP(0.6, '눈 뿌리는 중');
-  return { def, world: w, kit: k, nav, splat: S, N, tm };
+  const L = { def, world: w, kit: k, nav, splat: S, N, tm }; L.pits = G.pits = new Craters(L); lap('pits');
+  return L;
 }
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());

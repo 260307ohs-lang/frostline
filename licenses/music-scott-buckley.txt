@@ -1,7 +1,8 @@
-오퍼레이션 음악 / Operation music
+오퍼레이션과 캠페인 음악 / Operation and campaign music
 
 'Uprising', 'Song Of The Forge', 'Juggernaut', 'Fate and Fortune', 'Victor Lux', 'This Too Shall Pass',
-'Hyperion', 'Vanguard', 'Monomyth - The Endurance', 'Ignis', 'Terminus'
+'Hyperion', 'Vanguard', 'Monomyth - The Endurance', 'Ignis', 'Terminus',
+'Omega', 'Legionnaire (2022 Remaster)', 'Monomyth - The Encounter', 'Goliath', 'Sentinel', 'Titan', 'O Come All Ye Faithful'
 by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
 
 License: Creative Commons Attribution 4.0 International

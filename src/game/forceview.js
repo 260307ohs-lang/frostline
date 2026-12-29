@@ -12,7 +12,7 @@ const { DK, ST, SN, HOT, GL, RB } = MT, rnd = (a, b) => a + (b - a) * vr.next(),
 function prism(g, mt, P, z0, z1) { const cx = P.reduce((a, p) => a + p[0], 0) / P.length, cy = P.reduce((a, p) => a + p[1], 0) / P.length; for (const [z, s] of [[z0, -1], [z1, 1]]) g._q(P.map(([x, y]) => [x, y, z]), [0, 0, s], mt); P.forEach(([x, y], i) => { const [x2, y2] = P[(i + 1) % P.length], l = Math.hypot(x2 - x, y2 - y) || 1; let nx = (y2 - y) / l, ny = -(x2 - x) / l; if (nx * ((x + x2) / 2 - cx) + ny * ((y + y2) / 2 - cy) < 0) { nx = -nx; ny = -ny; } g._q([[x, y, z0], [x, y, z1], [x2, y2, z1], [x2, y2, z0]], [nx, ny, 0], mt); }); }
 const SEC = [[-1.36, 0.74], [-1.62, 1.12], [-1.62, 2.66], [-1.16, 3.5], [1.16, 3.5], [1.62, 2.66], [1.62, 1.12], [1.36, 0.74]], grow = (P, k) => P.map(([x, y]) => [x * k, 2.1 + (y - 2.1) * k]), WARM = m(0xffc070, 0.4, 0, 1.7), BONE = m(0xf2efe6, 0.6, 0);
 // ── 열차 한 칸 ── 앞이 -z. i 0 은 머리칸(쟁기와 이빨), 3 은 꼬리칸
-function car(t, k, l, i) {
+export function car(t, k, l, i) {
   const g = new Parts(), { A, B, T, L } = PAL(t), h = l / 2, lo = k === 'loco', S = lo ? SEC.map(([x, y]) => [x, y > 3 ? 3.06 : y]) : SEC;
   prism(g, A, S, -h, h); for (let n = 0, c = Math.round(l / 1.9); n <= c; n++) { const z = lerp(-h + 0.12, h - 0.12, n / c); prism(g, B, grow(S, 1.018), z - 0.07, z + 0.07); } // 갈비뼈 같은 이음매
   for (const s of [-1, 1]) {

@@ -56,7 +56,7 @@ export class Soldier {
     this.jumpCd -= dt; this.supp = Math.max(0, this.supp - dt * 0.55); this.blind = Math.max(0, this.blind - dt); this.snowed = Math.max(0, this.snowed - dt * 0.35); this.spotCd -= dt;
     this.stepS = damp(this.stepS, 0, 14, dt);
     // 넘기(파쿠르) 중
-    if (this.vault) { const q = this.vault; q.t += dt; const t = clamp01(q.t / q.d), up = clamp01(t * 1.6), fw = clamp01((t - 0.35) / 0.65); p.y = q.y0 + (q.y1 - q.y0) * (1 - (1 - up) * (1 - up)); p.x = q.x0 + (q.x1 - q.x0) * fw * fw * (3 - 2 * fw); p.z = q.z0 + (q.z1 - q.z0) * fw * fw * (3 - 2 * fw); if (t >= 1) { this.vault = null; v.x = q.dx * 3.6; v.z = q.dz * 3.6; v.y = 0; w.resolve(p, this.h, R, v); } this.ads = approach(this.ads, 0, dt * 6); this._weapon(dt); return; }
+    if (this.vault) { const q = this.vault; q.t += dt; const t = clamp01(q.t / q.d), up = clamp01(t * 1.6), fw = clamp01((t - 0.35) / 0.65); p.x = q.x0 + (q.x1 - q.x0) * fw * fw * (3 - 2 * fw); p.z = q.z0 + (q.z1 - q.z0) * fw * fw * (3 - 2 * fw); /* 낮은 쪽으로 넘을 때는 앞으로 나간 만큼만 내려가고, 비탈을 파고들지 않는다 */ p.y = Math.max(q.y0 + (q.y1 - q.y0) * (q.y1 < q.y0 ? fw * fw : 1 - (1 - up) * (1 - up)), w.height(p.x, p.z)); if (t >= 1) { this.vault = null; v.x = q.dx * 3.6; v.z = q.dz * 3.6; v.y = 0; w.resolve(p, this.h, R, v); } this.ads = approach(this.ads, 0, dt * 6); this._weapon(dt); return; }
     if (this.chute) return this._fall(dt);
     // 자세
     let st = c.stance; const moving = Math.abs(c.mx) + Math.abs(c.mz) > 0.1;

@@ -16,8 +16,8 @@ export class Operation extends Base {
   static id = 'op'; static title = '오퍼레이션'; static desc = '웅장한 음악과 함께 구역을 하나씩 빼앗는 대규모 작전. 공격이나 방어를 고른다.'; static limit = 4; static time = 3600;
   start() {
     const m = this.m, o = m.o, M = G.map; this.info = opOf(M.id); this.atk = o.side === 'def' ? 1 : 0; this.def = 1 - this.atk; this.one = !!M.op; this.dir = this.atk && !this.one ? -1 : 1; this.r = m.rng.fork('op');
-    const L = sectorsOf(M.id, this.atk, this.one); this.S = L.map(([n, ...f], i) => ({ n, i, last: i === L.length - 1, o: f.map((q, k) => { const p = G.nav.pos(G.nav.nearest(q.x, q.y, q.z)); return { n: LETTER[k], name: q.n, x: p.x, y: p.y, z: p.z, r: q.r, v: 0, own: this.def, cnt: [0, 0], contest: false }; }) }));
-    this.cap = CAP * (FAST[M.id] || 1); this.total = m.limit = this.S.length; this.i = 0; this.per = o.perTeam || 8; const d = HARD[o.difficulty] || 1; this.bat = 1; this.bats = clamp(o.bats || 3, 1, 3); const all = (this.per * 4.2 + 5) * (this.atk ? 1.12 / d : d) * (BAL[M.id] || 1); this.size = GROW.slice(3 - this.bats).map((k) => Math.round(all * k)); this.men = this.max = this.size[0]; this.lost = 0;
+    const L = sectorsOf(M.id, this.atk, this.one); this.S = L.map(([n, ...f], i) => ({ n, i, last: i === L.length - 1, o: f.map((q, k) => { const p = G.nav.pos(G.nav.nearest(q.x, q.y, q.z)); return { n: LETTER[k], name: q.n, x: p.x, y: p.y, z: p.z, r: q.r, v: 0, own: this.def, cnt: [0, 0], contest: false }; }) })); if (o.sec) { /* 캠페인: 일부 구역만. 앞 구역은 이미 빼앗은 곳 */ this.S = this.S.slice(0, o.sec[1]); this.S.forEach((q, i) => { q.last = i === this.S.length - 1; if (i < o.sec[0]) for (const f of q.o) { f.own = this.atk; f.v = 1; } }); }
+    this.cap = CAP * (FAST[M.id] || 1); this.total = m.limit = this.S.length; this.i = this.i0 = o.sec ? o.sec[0] : 0; m.score[this.atk] = this.i; this.per = o.perTeam || 8; const d = HARD[o.difficulty] || 1; this.bat = 1; this.bats = clamp(o.bats || 3, 1, 3); const all = (this.per * 4.2 + 5) * (this.atk ? 1.12 / d : d) * (BAL[M.id] || 1) * Math.min(1, 0.55 + (this.total - this.i0) * 0.1); this.size = GROW.slice(3 - this.bats).map((k) => Math.round(all * k)); this.men = this.max = this.size[0]; this.lost = 0;
     this.phase = 'brief'; this.t = 1e9; this.secT = 0; this.fT = 0; this.pIn = false; this.shells = []; this.supT = 1e9; this.air = null; this.plane = null; this.tanks = []; this.wing = null; this.train = null; this.swarm = null; this.suits = 0; this.mySuit = false; this.atT = 0; this.used = []; this.lot = m.rng.fork('sup'); this.crates = []; this.crT = 0; this.toll = 0; this.tollT = 0; this.kind = 'gun'; this.slow = 0; this.sky = !(M.indoor || M.cut); this.gone = 0; this.lowed = false; this.bk = { score: 0 };
     // 포격의 주인. 병사 목록에는 없지만 전과를 기록할 대상이 필요하다
     this.gunner = (wep, name) => (this['g_' + wep + name] = this['g_' + wep + name] || { id: -1, team: this.atk, name, support: true, alive: false, hp: 0, maxHp: 1, pos: { x: 0, y: 30, z: 0 }, mod: { dmg: 1 }, k: 0, d: 0, a: 0, streak: 0, score: 0, hs: 0, caps: 0 });
@@ -93,7 +93,7 @@ export class Operation extends Base {
   }
   // ── 진행 ──
   step(dt) {
-    this.m.left = 3600; const want = this.phase === 'brief' ? 0.05 : 0.1 + (this.i / this.total) * 0.5 + (this.bat - 1) * 0.08; if (!G.map.indoor) G.storm += (want - G.storm) * Math.min(1, dt * 0.2);
+    this.m.left = 3600; const want = this.phase === 'brief' ? 0.05 : 0.1 + (this.i / this.total) * 0.5 + (this.bat - 1) * 0.08; this.m.wx.base = want;
     this.stepShells(dt); if (this.air) this.stepAir(dt); if (this.plane) this.stepPlane(dt); for (const T of this.tanks.slice()) T.step(dt); if (this.wing) this.wing.step(dt); if (this.train) this.train.step(dt); if (this.swarm) this.swarm.step(dt); if (this.toll && (this.tollT -= dt) <= 0) { const n = this.toll; this.toll = 0; this.say('toll', n); } if (this.crates.length) this.stepCrates(dt); if (this.phase === 'brief') return; this.t -= dt;
     if (this.phase === 'prep') { if (this.t <= 0) this.charge(true); return; }
     if (this.phase === 'push' || this.phase === 'rest') { if (this.t <= 0) this.charge(this.phase === 'rest'); return; }
@@ -129,7 +129,7 @@ export class Operation extends Base {
   // 지원 하나를 통째로 잃었다. 다른 지원은 그대로 싸운다
   lostCraft(k, s) { if (k === { para: 'planeDown', air: 'airDown', tank: 'tankDown', wing: 'wingDown', train: 'trainDown', drone: 'droneDown', suit: 'suitDown' }[this.kind]) this.kind = 'gun'; this.say(k, s); }
   get rank() { return this.bat - 1 + 3 - this.bats; }
-  charge(big) { this.phase = 'fight'; this.t = 0; this.fT = 0; this.wake(); if (this.wing) this.wing.rush(); if (this.air) this.air.cool = Math.min(this.air.cool, 4); if (big) { this.supT = GUNS[this.rank][0] * 0.75; this.crT = 3; this.barrage(this.bat === 1 && !this.i ? 7 : 4 + this.rank, 0.5); this.screen(); } this.say('charge', big); }
+  charge(big) { this.phase = 'fight'; this.t = 0; this.fT = 0; this.wake(); if (this.wing) this.wing.rush(); if (this.air) this.air.cool = Math.min(this.air.cool, 4); if (big) { this.supT = GUNS[this.rank][0] * 0.75; this.crT = 3; this.barrage(this.bat === 1 && this.i === this.i0 ? 7 : 4 + this.rank, 0.5); this.screen(); } this.say('charge', big); }
   // ── 지원 화력 ── 포격은 첫 대대부터 끊이지 않고, 대대가 거듭될수록 잦아진다. 방어군에게는 대전차 로켓 상자가 온다
   support(dt) { if (this.dropping && (this.crT -= dt) <= 0) { this.crT = 27; this.supply(); } if (this.heavy && (this.atT -= dt) <= 0) { this.atT = 42; this.arms(); } if ((this.supT -= dt) > 0) return; const [t, n] = GUNS[this.rank]; this.supT = t * this.r.range(0.9, 1.1); this.barrage(n, 0); this.say('barrage'); }
   // 떨어질 자리: 지붕 밖에 있는 방어군을 먼저 노리고, 달리고 있으면 앞질러 떨어뜨린다. 없으면 목표 둘레. through 는 지붕을 뚫고 안에서 터질 확률

@@ -24,6 +24,23 @@
 - 위쪽 점수를 누르면 점수판, 왼쪽 위 지도를 누르면 큰 지도
 - 터치 감도, 버튼 크기, 조준 보조, 자동 발사, 진동은 설정 > 휴대폰
 
+## 캠페인: 백야 전쟁
+
+첫 화면에서 **캠페인**을 고르세요. 한 장의 큰 대륙 지도 위에서 다섯 사람의 전쟁이 여섯 장, 17개 임무로 이어집니다. 전장 17곳이 모두 나옵니다.
+
+- **전쟁 지도**: 산맥과 바다, 도시가 있는 입체 지도입니다. 임무마다 카메라가 지도 위를 날며 작전을 설명하고, 진격 화살표를 따라 전차·보병·열차·함대가 움직입니다. 설명이 끝나면 그대로 전장으로 내려앉습니다.
+- 임무를 마치면 전선이 실제로 밀려나고, 두 나라의 영토 비율이 바뀝니다.
+- **서막**에서는 쓰러질 때마다 그 병사의 이름과 태어난 해가 남고, 다른 병사로 이어서 싸웁니다.
+- 분대원 넷(설표, 흑곰, 흰여우, 두루미)이 함께 싸우며 무전으로 이야기를 이어 갑니다. 흰여우는 가까운 적을 틈틈이 표시해 줍니다.
+- 임무마다 과제가 셋 있고, 이루면 훈장을 받습니다. 과제는 화면 왼쪽 위와 일시정지 화면에 나옵니다.
+- 임무를 마칠 때마다 **전쟁 기록**이 한 편씩 쌓입니다. 끝낸 임무는 다시 할 수 있고, 난이도는 지도 화면 위쪽에서 바꿉니다.
+- 이름 부르기, 분대의 행군, 눈보라 속 행렬, 성탄 전야의 휴전, 마지막 날 같은 캠페인 전용 장면이 나옵니다.
+
+## 포탄구덩이와 날씨
+
+- 포탄, 폭탄, 로켓이 떨어진 자리는 땅이 실제로 파입니다. 들어가 몸을 숨길 수 있고 봇도 구덩이를 지나다닙니다. 새 판이 시작되면 원래대로 돌아옵니다.
+- 야외 전장에서는 전투 중에 눈, 눈보라, 안개, 갬이 바뀝니다. 눈보라와 안개 속에서는 봇도 멀리 보지 못합니다. 설정에서 끌 수 있습니다.
+
 ## 오퍼레이션
 
 웅장한 관현악과 함께 벌이는 대규모 공격·방어 작전입니다. 첫 화면에서 **오퍼레이션**을 고르세요.
@@ -126,20 +143,21 @@ npm install
 npm run build      # src 를 FROSTLINE.html 한 파일로 묶기
 npm test           # 전체 점검 (npm test -- input 처럼 일부만도 가능)
 npm run sim -- village kc 7 240   # 화면 없이 경기 한 판: 맵, 모드, 시드, 초
+CAMP=1 node tools/sim.mjs coast op 7 2400   # 그 전장의 캠페인 임무 설정으로 한 판
 node tools/loiter.mjs capital def   # 병사들이 지형에 걸려 맴도는 자리 찾기: 맵, 편
 node tools/music.mjs <원곡 폴더>   # 오퍼레이션 음악을 원곡에서 다시 자르기
 ```
 
 - `src/core` 난수, 입력, 저장 / `src/engine` 물리, 렌더러, 재질, 효과, 소리
-- `src/world` 맵 제작 도구, 길찾기, 맵 17종 / `src/game` 무기, 병사, 봇, 모드, 자동 조종 / `src/ui` 메뉴와 HUD
+- `src/world` 맵 제작 도구, 길찾기, 맵 17종 / `src/game` 무기, 병사, 봇, 모드, 캠페인 이야기(`campaign.js`), 자동 조종 / `src/ui` 메뉴, HUD, 전쟁 지도
 
-## 오퍼레이션 음악
+## 음악
 
 작전 설명, 돌격 직후, 구역 돌파, 증원, 막판과 끝에서는 음악이 커지고, 교전이 이어지면 보통 크기로 내려갑니다. 전체 크기는 설정 > 소리에서 바꿉니다.
 
 작곡가 Scott Buckley의 곡을 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)에 따라 씁니다. 장면에 맞게 일부를 잘라 이어 붙이고 압축했습니다. 게임 안에서는 설정 > 소리에 표시됩니다.
 
-- 'Uprising', 'Song Of The Forge', 'Juggernaut', 'Fate and Fortune', 'Victor Lux', 'This Too Shall Pass', 'Hyperion', 'Vanguard', 'Monomyth - The Endurance', 'Ignis', 'Terminus' by Scott Buckley – released under CC-BY 4.0. [www.scottbuckley.com.au](https://www.scottbuckley.com.au)
+- 'Uprising', 'Song Of The Forge', 'Juggernaut', 'Fate and Fortune', 'Victor Lux', 'This Too Shall Pass', 'Hyperion', 'Vanguard', 'Monomyth - The Endurance', 'Ignis', 'Terminus', 'Omega', 'Legionnaire (2022 Remaster)', 'Monomyth - The Encounter', 'Goliath', 'Sentinel', 'Titan', 'O Come All Ye Faithful' by Scott Buckley – released under CC-BY 4.0. [www.scottbuckley.com.au](https://www.scottbuckley.com.au)
 
 ## 사용한 오픈소스
 

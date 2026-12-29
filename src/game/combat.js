@@ -75,6 +75,7 @@ export class Combat {
       if (k > 0.03) { const l = d || 1; s.vel.x += ((cx - x) / l) * k * 5; s.vel.z += ((cz - z) / l) * k * 5; s.supp = Math.min(1.6, s.supp + k); this.m.damage(s, dmg * k, src, { part: 1, wep, dx: (cx - x) / l, dy: 0.6, dz: (cz - z) / l, boom: k, dist: src ? Math.hypot(src.pos.x - cx, src.pos.z - cz) : 0 }); }
     }
     if (this.m.mode.armorBoom) this.m.mode.armorBoom(x, y, z, r, dmg, src);
+    if (G.pits) G.pits.hit(x, y, z, wep);
     // 주변의 부서지는 물체
     for (const c of G.world.gather(x, z, r * 0.7, y - r * 0.7, y + r * 0.7, MASK.ALL).slice()) if (c.onHit && !c.dead) c.onHit(c, { s: src, boom: true }, 200);
   }

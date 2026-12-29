@@ -7,6 +7,7 @@ import { Soldier } from './soldier.js';
 import { Brain, SKILL } from './bot.js';
 import { Combat } from './combat.js';
 import { Flares } from './forces.js';
+import { Weather } from './weather.js';
 import { ALL_MODES as MODES } from './modes.js';
 import { CLASSES, WEAPONS, SIDEARMS, ATTACH, ATT_SLOTS, attAllowed } from './weapons.js';
 export const TEAM = [{ name: '프로스트', color: '#58c4ff', short: 'FROST' }, { name: '엠버', color: '#ff8a3d', short: 'EMBER' }];
@@ -15,8 +16,8 @@ const BLADES = ['knife', 'knife', 'knife', 'bayonet', 'bayonet', 'iceaxe', 'cand
 export class Match {
   constructor(o) {
     this.o = o; this.rng = new Rng(o.seed + '/match'); this.score = [0, 0]; this.over = false; this.winner = -1; this.uid = 0; this.state = 'live'; this.feed = []; this.first = false; this.spotBy = new Map(); this.drops = [];
-    G.match = this; G.time = 0; G.soldiers = []; G.player = null; G.stuckMax = 0; G.stuckLog = []; G.storm = 0; this.combat = new Combat(this);
-    const Mode = MODES[o.mode] || MODES.tdm; this.Mode = Mode; this.limit = o.limit || Mode.limit; this.left = o.time || Mode.time; this.mode = G.mode = new Mode(this);
+    G.match = this; G.time = 0; G.soldiers = []; G.player = null; G.stuckMax = 0; G.stuckLog = []; G.storm = 0; if (G.pits) G.pits.reset(); this.combat = new Combat(this);
+    const Mode = MODES[o.mode] || MODES.tdm; this.Mode = Mode; this.limit = o.limit || Mode.limit; this.left = o.time || Mode.time; this.wx = new Weather(this); this.mode = G.mode = new Mode(this);
     const names = this.rng.shuffle(NAMES.slice()), pn = o.perTeam || 8, sk = SKILL[o.difficulty] || SKILL.normal; let id = 0;
     for (let t = 0; t < 2; t++) for (let i = 0, per = Mode.size ? Mode.size[t] : o.range ? (t ? 6 : 1) : pn; i < per; i++) {
       const pl = t === 0 && i === 0 && o.player !== false, r = this.rng.fork('s' + id), s = new Soldier(id, pl ? o.playerName || '플레이어' : names[id % names.length], t, r); s.isPlayer = pl; s.idx = i; s.squad = (i / 4) | 0;
@@ -41,11 +42,11 @@ export class Match {
     for (const s of S) if (s.alive) { s.step(dt); if (s.pos.y < -30) this.damage(s, 999, null, { part: 1, wep: 'fall' }); }
     // 병사끼리 겹치지 않게
     for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) { const a = S[i], b = S[j]; if (!a.alive || !b.alive) continue; const dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z, d2 = dx * dx + dz * dz; if (d2 < 0.36 && d2 > 1e-6 && Math.abs(a.pos.y - b.pos.y) < 1.4) { const d = Math.sqrt(d2), p = ((0.6 - d) * 0.5 * Math.min(1, dt * 10)) / d; a.pos.x += dx * p; a.pos.z += dz * p; b.pos.x -= dx * p; b.pos.z -= dz * p; } }
-    this.combat.step(dt); this.flares.step(dt); if (!this.over) this.mode.step(dt); this.pickups(dt);
+    this.combat.step(dt); this.flares.step(dt); this.wx.step(dt); if (!this.over) this.mode.step(dt); this.pickups(dt);
   }
   // 쓰러진 병사가 남긴 탄약
   pickups(dt) { const D = this.drops; this.pkT = (this.pkT || 0) - dt; if (this.pkT > 0) return; this.pkT = 0.1; for (let i = D.length - 1; i >= 0; i--) { const d = D[i]; if (G.time > d.t) { D.splice(i, 1); continue; } for (const s of G.soldiers) { if (!s.alive || hypot2(s.pos.x - d.x, s.pos.z - d.z) > 1.25 || Math.abs(s.pos.y - d.y) > 1.6) continue; const W = s.weps[0], S = W.s; if (W.res >= S.res) continue; const n = Math.min(S.res - W.res, S.shell ? 6 : Math.ceil(S.mag * 0.8)); W.res += n; if (s.nades < s.nadeDef.count && this.rng.chance(0.3)) s.nades++; ev.emit('pickup', s, n); D.splice(i, 1); break; } } }
-  noise(x, z, r, src, boom) { for (const s of G.soldiers) { if (!s.brain || !s.alive || (src && s.team === src.team)) continue; const d = hypot2(s.pos.x - x, s.pos.z - z); if (d < r) s.brain.heard = { x: x + s.brain.rng.gauss() * d * 0.08, y: 1.4, z: z + s.brain.rng.gauss() * d * 0.08, t: G.time, hot: !boom && d < r * 0.4 }; } }
+  noise(x, z, r, src, boom) { r *= 1 - 0.35 * (G.storm || 0); for (const s of G.soldiers) { if (!s.brain || !s.alive || (src && s.team === src.team)) continue; const d = hypot2(s.pos.x - x, s.pos.z - z); if (d < r) s.brain.heard = { x: x + s.brain.rng.gauss() * d * 0.08, y: 1.4, z: z + s.brain.rng.gauss() * d * 0.08, t: G.time, hot: !boom && d < r * 0.4 }; } }
   // ── 스폰 ──
   spawnSpot(s, opt) {
     const N = G.nav, r = this.rng, M = G.map, en = G.soldiers.filter((e) => e.alive && e.team !== s.team), fr = G.soldiers.filter((e) => e.alive && e.team === s.team && e !== s); let best = -1, bs = -1e9;

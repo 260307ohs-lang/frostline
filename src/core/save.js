@@ -3,7 +3,7 @@ import { DEFAULT_BINDS } from './input.js';
 const KEY = 'frostline.profile.v1';
 export const DEFAULT_SETTINGS = {
   sens: 1.0, adsSens: 0.85, fov: 85, quality: 'auto', vol: 0.8, music: 0.8, invertY: false,
-  adsToggle: false, crouchToggle: true, sprintToggle: false, bob: 1, blood: true, showFps: false, crosshair: '#ffffff', hudScale: 1, difficulty: 'normal', motionBlur: false, grain: true, killcam: true, cine: true,
+  adsToggle: false, crouchToggle: true, sprintToggle: false, bob: 1, blood: true, showFps: false, crosshair: '#ffffff', hudScale: 1, difficulty: 'normal', motionBlur: false, grain: true, killcam: true, cine: true, wx: true,
   touch: 'auto', tSens: 1, btnSize: 1, aimAssist: true, autoFire: false, vibrate: true,
 };
 const DEFAULT_LOADOUT = {

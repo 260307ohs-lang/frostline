@@ -79,8 +79,10 @@ export const PERKS = {
 export class Survival extends Base {
   static id = 'surv'; static title = '혹한 생존'; static desc = '다섯 명이 한 분대. 갈수록 거세지는 눈보라 속에서 열 번의 습격을 버텨라.'; static limit = 10; static time = 3600; static size = [5, 14]; static coop = true;
   start() { this.wave = 0; this.phase = 'rest'; this.t = 12; this.lives = 2; this.pIn = false; this.perks = {}; this.offer = null; this.pool = []; this.boss = null; this.spT = 0; this.wipe = 0; this.waveT = 0; this.r = this.m.rng.fork('surv'); this.sk = SKILL[this.m.o.difficulty] || SKILL.normal; this.downT = new Map(); this.moveT = 0; }
-  get total() { return WAVES.length; }
-  get title() { return this.wave ? WAVES[this.wave - 1][0] : '준비'; }
+  get total() { return this.m.o.waves || WAVES.length; }
+  // 습격 횟수가 적은 캠페인에서는 한 칸씩 건너뛰며 거세진다
+  get wv() { return WAVES[Math.min(WAVES.length, this.m.o.waves ? this.wave * 2 - 1 : this.wave) - 1]; }
+  get title() { return this.wave ? this.wv[0] : '준비'; }
   bench(s) { return s.team === 1; }
   foes() { return G.soldiers.filter((s) => s.team === 1 && s.alive); }
   friends() { return G.soldiers.filter((s) => s.team === 0 && s.alive); }
@@ -112,14 +114,14 @@ export class Survival extends Base {
   onKill(v, k) { if (v.team === 1) this.downT.set(v.id, G.time); if (v === this.boss) { this.boss = null; if (k) this.m.award(k, 250, '대장 격파', 'streak'); } if (k && k.team === 0 && this.perks.morale) k.hp = Math.min(k.maxHp, k.hp + 18 * this.perks.morale); }
   // ── 진행 ──
   begin() {
-    this.wave++; this.phase = 'fight'; this.waveT = 0; this.spT = 0; this.moveT = 0; if (this.offer) this.pick(this.r.int(0, this.offer.length - 1)); const L = []; for (const [k, n] of Object.entries(WAVES[this.wave - 1][1])) for (let i = 0; i < n; i++) L.push(k); this.pool = this.r.shuffle(L).sort((a, b) => (b === 'b') - (a === 'b')); this.count = L.length; this.cap = Math.min(13, 4 + Math.floor(this.wave * 0.85)); for (const s of this.friends()) if (s.brain) s.brain.nextGoal = 0; ev.emit('wave', this, 'start');
+    this.wave++; this.phase = 'fight'; this.waveT = 0; this.spT = 0; this.moveT = 0; if (this.offer) this.pick(this.r.int(0, this.offer.length - 1)); const L = []; for (const [k, n] of Object.entries(this.wv[1])) for (let i = 0; i < n; i++) L.push(k); this.pool = this.r.shuffle(L).sort((a, b) => (b === 'b') - (a === 'b')); this.count = L.length; this.cap = Math.min(13, 4 + Math.floor(this.wave * 0.85)); for (const s of this.friends()) if (s.brain) s.brain.nextGoal = 0; ev.emit('wave', this, 'start');
   }
   clear() {
     this.phase = 'rest'; this.t = 18; this.wipe = 0; const n = this.wave; for (const s of this.friends()) { s.hp = s.maxHp; for (const w of s.weps) { w.res = w.s.res; } s.nades = Math.max(s.nades, s.nadeDef.count + (this.perks.nade || 0) * 2); this.m.award(s, 100 + n * 25, `${n}번째 습격 격퇴`, 'wave'); } if (n < this.total) { this.lives = Math.min(4, this.lives + 1); this.offer = this.r.shuffle(Object.keys(PERKS).filter((k) => (this.perks[k] || 0) < PERKS[k].max)).slice(0, 3); for (const q of this.m.queue) if (q.s.team === 0) q.t = Math.min(q.t, 0.6 + q.s.idx * 0.2); } ev.emit('wave', this, 'clear'); this.m.add(0, 1);
   }
   pick(i) { const k = this.offer && this.offer[i]; if (!k) return false; this.offer = null; this.perks[k] = (this.perks[k] || 0) + 1; if (k === 'flare') this.lives++; for (const s of G.soldiers) if (s.team === 0) { this.buff(s); if (k === 'nade' && s.alive) s.nades += 2; } ev.emit('perk', PERKS[k], this.perks[k]); return true; }
   step(dt) {
-    this.m.left = 3600; const goal = this.phase === 'fight' ? this.wave / this.total : (this.wave / this.total) * 0.45; if (!G.map.indoor) G.storm += (goal - G.storm) * Math.min(1, dt * 0.35); const P = G.player;
+    this.m.left = 3600; const goal = this.phase === 'fight' ? this.wave / this.total : (this.wave / this.total) * 0.45; this.m.wx.base = goal; this.m.wx.rate = 0.35; const P = G.player;
     if (this.phase === 'rest') { this.t -= dt; if (this.offer && P && P.brain && this.t < 13) this.pick(this.r.int(0, this.offer.length - 1)); if (this.t <= 0) this.begin(); return; }
     this.waveT += dt; this.spT -= dt; const F = this.foes(); if (this.pool.length && F.length < this.cap && this.spT <= 0) { const s = G.soldiers.find((q) => q.team === 1 && !q.alive && G.time - (this.downT.has(q.id) ? this.downT.get(q.id) : -9) > 1.5); if (s) { s.kind = this.pool.shift(); this.m.spawnBot(s); if (s.kind === 'b') ev.emit('wave', this, 'boss'); this.spT = F.length < 3 ? 0.4 : lerp(2.4, 1.1, this.wave / 10); } }
     else if (!this.pool.length && !F.length) { this.clear(); return; }
